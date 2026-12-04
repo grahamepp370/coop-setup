@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coop Monitor Setup</title>
+<style>
+/* VOICE: a barn-door control panel: plain, sturdy, readable in a dim coop on a phone.
+   IDEA: the stencilled board by the coop door: big live reading on top, settings below.
+   PICTURE: the live temperature dial is the hero; it fills the top band.
+   COLOUR and TYPE: barn red, straw, whitewash; system fonts so it works offline.
+   LAYOUT: one column on phones, two columns (live | settings) from 900px. */
+:root{color-scheme:light dark;--bg:#f7f3ea;--card:#fff;--ink:#1d1512;--mute:#6c5f57;--line:#e3d9cb;--red2:#8a241d;
+ --red:#a8322a;--straw:#e9b949;--ok:#3d8b4f;--cold:#2f6fb5}
+@media(prefers-color-scheme:dark){:root{--bg:#16110f;--card:#221a17;--ink:#f3ece4;--mute:#b3a69c;--line:#3a2e29;--red2:#d0574d}}
+/* light-dark() needs iOS 17.5+; the lines above are the fallback for older iPhones. */
+@supports (color:light-dark(#000,#fff)){
+:root{color-scheme:light dark;
+ --bg:light-dark(#f7f3ea,#16110f);--card:light-dark(#fff,#221a17);--ink:light-dark(#1d1512,#f3ece4);
+ --mute:light-dark(#6c5f57,#b3a69c);--line:light-dark(#e3d9cb,#3a2e29);
+ --red:#a8322a;--red2:light-dark(#8a241d,#d0574d);--straw:#e9b949;--ok:#3d8b4f;--cold:#2f6fb5}
+}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{background:var(--red);color:#fff;padding:18px max(5vw,16px);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:clamp(24px,4vw,34px);line-height:1.05;letter-spacing:.01em}
+header p{margin:2px 0 0;opacity:.85;font-size:14px}
+main{max-width:1180px;margin:0 auto;padding:20px max(4vw,14px) 48px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+h2{font-size:19px;margin:0 0 12px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid var(--red2);background:transparent;color:var(--red2);cursor:pointer}
+button.main{background:var(--straw);border-color:var(--straw);color:#2a1d0c}
+header button.main{border-color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:3px solid var(--straw);outline-offset:2px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.temp{font-size:clamp(64px,14vw,112px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.temp small{font-size:.35em;font-weight:600;color:var(--mute)}
+.state{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:700;font-size:14px;background:var(--line)}
+.state.ok{background:var(--ok);color:#fff}.state.high{background:var(--red);color:#fff}.state.low{background:var(--cold);color:#fff}.state.fault{background:#555;color:#fff}
+.bar{position:relative;height:16px;border-radius:8px;background:linear-gradient(90deg,var(--cold),#8fb7d9 30%,#e6d39a 60%,var(--red));margin:22px 0 30px}
+.bar i{position:absolute;top:-6px;width:4px;height:28px;background:var(--ink);border-radius:2px;transform:translateX(-50%)}
+.bar i.lim{background:transparent;border-left:3px dashed var(--ink);width:0;opacity:.7}
+.bar span{position:absolute;top:30px;font-size:13px;color:var(--mute);transform:translateX(-50%);white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{border-top:3px solid var(--line);padding-top:6px}
+.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat span{font-size:13px;color:var(--mute)}
+.msg{margin-top:12px;font-size:14px;color:var(--mute);min-height:1.5em}
+form{display:grid;gap:16px}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:12px 14px 14px;margin:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+legend{font-weight:700;padding:0 6px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+label em{font-style:normal;font-weight:400;color:var(--mute);font-size:13px}
+input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.check{display:flex;gap:10px;align-items:center;font-weight:600}
+.check input{width:24px;min-height:24px}
+.banner{background:var(--straw);color:#2a1d0c;border-radius:12px;padding:12px 16px;font-size:15px}
+.hide{display:none!important}
+.locked fieldset{opacity:.5;pointer-events:none}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Coop Monitor</h1><p id="sub">Not connected</p></div>
+  <button class="main" id="connect">Connect by Bluetooth</button>
+</header>
+
+<main>
+  <div id="nobt" class="banner hide" style="grid-column:1/-1">
+    This browser can't use Bluetooth. Open this file in <b>Chrome</b> or <b>Edge</b> on a computer or Android phone.
+    On an iPhone, use the free <b>Bluefy</b> browser app. If you opened it inside another app, open it directly instead.
+  </div>
+
+  <section class="card hero" aria-live="polite">
+    <div class="row" style="justify-content:space-between">
+      <div class="temp" id="t">--<small> °C</small></div>
+      <span class="state" id="state">offline</span>
+    </div>
+    <div class="bar" id="bar"><i id="mk" style="left:50%"></i><i class="lim" id="lo" style="left:20%"></i><i class="lim" id="hi" style="left:80%"></i>
+      <span id="loL" style="left:20%">low</span><span id="hiL" style="left:80%">high</span></div>
+    <div class="grid">
+      <div class="stat"><b id="mx">--</b><span>Today's max °C</span></div>
+      <div class="stat"><b id="mn">--</b><span>Today's min °C</span></div>
+      <div class="stat"><b id="ymx">--</b><span>Yesterday max / min</span></div>
+      <div class="stat"><b id="wifi">--</b><span>WiFi</span></div>
+      <div class="stat"><b id="post" style="font-size:16px">--</b><span>Last ThingSpeak post</span></div>
+    </div>
+    <div class="msg" id="clock"></div>
+    <div class="msg" id="msg"></div>
+    <div class="row">
+      <button id="test" disabled>Send test alert</button>
+      <button id="reset" disabled>Reset today's max/min</button>
+      <button id="reboot" disabled>Restart</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Settings</h2>
+    <form id="unlock" class="row" autocomplete="off">
+      <label style="flex:1">Setup PIN <em>Default is 1234 until you change it below.</em>
+        <input id="pin" type="password" inputmode="numeric" autocomplete="off"></label>
+      <button class="main" id="unlockBtn" disabled style="align-self:end">Unlock</button>
+    </form>
+
+    <form id="cfg" class="locked" autocomplete="off" style="margin-top:16px">
+      <fieldset><legend>This monitor</legend>
+        <label>Device name <em>Shown when you connect and at the start of every alert, e.g. "Smith coop". Up to 20 characters. Changing it restarts the monitor.</em>
+          <input id="name" maxlength="20" spellcheck="false"></label>
+      </fieldset>
+      <fieldset><legend>Temperature alarms</legend>
+        <label>High alarm °C<input id="high" type="number" step="0.5"></label>
+        <label>Low alarm °C<input id="low" type="number" step="0.5"></label>
+        <label>Hysteresis °C <em>How far it must come back before the alarm clears.</em><input id="hyst" type="number" step="0.1" min="0.1" max="10"></label>
+        <label>Reminder every (hours) <em>0 = only alert once per alarm.</em><input id="remind" type="number" min="0" max="48"></label>
+        <label class="check"><input id="alarms" type="checkbox"> Alarms on</label>
+      </fieldset>
+      <fieldset><legend>WiFi</legend>
+        <label>Network name<input id="ssid" maxlength="32"></label>
+        <label>Password <em id="passHint">Leave blank to keep the saved one.</em><input id="pass" type="password" maxlength="63"></label>
+      </fieldset>
+      <fieldset><legend>ThingSpeak</legend>
+        <p class="msg" id="tsHint" style="grid-column:1/-1;margin:0"></p>
+        <label>Post every (seconds)<input id="interval" type="number" min="20" max="3600"></label>
+      </fieldset>
+      <fieldset><legend>Email alerts go to (main alert method)</legend>
+        <label>Recipient 1<input id="to1" type="email" maxlength="64" spellcheck="false"></label>
+        <label>Recipient 2 <em>Optional.</em><input id="to2" type="email" maxlength="64" spellcheck="false"></label>
+        <label>Recipient 3 <em>Optional.</em><input id="to3" type="email" maxlength="64" spellcheck="false"></label>
+        <label>Email timeout (hours) <em>At most one email per this many hours. Anything in between is sent as one update when it ends. 0 = no limit.</em>
+          <input id="mailwait" type="number" step="0.1" min="0" max="72"></label>
+        <p class="msg" id="fromLine" style="grid-column:1/-1;margin:0"></p>
+      </fieldset>
+      <fieldset><legend>Phone push alerts (optional)</legend>
+        <label class="check" style="grid-column:1/-1"><input id="pushon" type="checkbox"> Also send alerts to the ntfy phone app</label>
+        <label>ntfy topic <em>Subscribe to the same topic in the ntfy app.</em>
+          <span class="row" style="flex-wrap:nowrap"><input id="ntfy" maxlength="64" spellcheck="false"><button type="button" id="gen">New</button></span></label>
+      </fieldset>
+      <fieldset><legend>Security</legend>
+        <label>New setup PIN <em>4 to 16 characters. Blank = keep.</em><input id="newpin" type="password" maxlength="16"></label>
+      </fieldset>
+      <div class="row"><button class="main" id="save">Save to monitor</button><span class="msg" id="saveMsg"></span></div>
+    </form>
+  </section>
+</main>
+
+<script>
+{
+const MAIL='6c6f6f63-0004-4b5a-9e1a-636f6f706d6f';
+const SVC='6c6f6f63-0000-4b5a-9e1a-636f6f706d6f', CMD='6c6f6f63-0001-4b5a-9e1a-636f6f706d6f',
+      CFG='6c6f6f63-0002-4b5a-9e1a-636f6f706d6f', STA='6c6f6f63-0003-4b5a-9e1a-636f6f706d6f';
+const $=id=>document.getElementById(id);
+let dev, cmdC, cfgC, mailC, staC, conf=null, mail={}, chain=Promise.resolve();
+const enc=new TextEncoder(), dec=new TextDecoder();
+
+if(!navigator.bluetooth) $('nobt').classList.remove('hide');
+
+// GATT operations must not overlap, so every write goes through one chain.
+const q=fn=>(chain=chain.then(fn,fn));
+// Bluefy and older Web Bluetooth builds may lack writeValueWithResponse; writeValue also writes with response.
+const send=line=>q(()=>(cmdC.writeValueWithResponse?cmdC.writeValueWithResponse(enc.encode(line)):cmdC.writeValue(enc.encode(line))));
+const say=(t)=>{$('msg').textContent=t};
+const f1=v=>v==null?'--':Number(v).toFixed(1);
+
+function setConnected(on){
+  for(const b of ['test','reset','reboot','unlockBtn']) $(b).disabled=!on;
+  $('connect').textContent=on?'Disconnect':'Connect by Bluetooth';
+  $('sub').textContent=on?('Connected to '+(dev?.name||'monitor')):'Not connected';
+  if(!on){$('cfg').classList.add('locked');$('state').className='state';$('state').textContent='offline';}
+}
+
+function showStatus(s){
+  $('t').firstChild.nodeValue=s.t==null?'--':Number(s.t).toFixed(1);
+  $('mx').textContent=f1(s.mx); $('mn').textContent=f1(s.mn);
+  $('ymx').textContent=s.ymx==null?'--':f1(s.ymx)+' / '+f1(s.ymn);
+  $('wifi').textContent=s.w==='ok'?('OK '+s.r+' dBm'):s.w==='conn'?'Connecting':'Not set';
+  $('post').textContent=s.p||'--';
+  $('clock').textContent='Monitor clock: '+s.tm+'  ·  '+(dev?.name||'');
+  if(s.m) say(s.m);
+  const st=$('state'); st.className='state '+s.a;
+  st.textContent={ok:'Normal',high:'HIGH alarm',low:'LOW alarm',fault:'Sensor fault'}[s.a]||s.a;
+  if(s.u) $('cfg').classList.remove('locked');
+  placeBar(s.t);
+}
+
+// Bar runs from (low - 10) to (high + 10) so both limits are always visible.
+function placeBar(t){
+  const lo=conf?conf.low:-10, hi=conf?conf.high:32, a=lo-10, b=hi+10, pct=v=>Math.max(0,Math.min(100,(v-a)/(b-a)*100))+'%';
+  $('lo').style.left=$('loL').style.left=pct(lo); $('hi').style.left=$('hiL').style.left=pct(hi);
+  $('loL').textContent='low '+lo; $('hiL').textContent='high '+hi;
+  if(t!=null) $('mk').style.left=pct(t);
+}
+
+async function readConfig(){
+  const v=await q(()=>cfgC.readValue());
+  conf=JSON.parse(dec.decode(v));
+  if(conf.locked){$('cfg').classList.add('locked');return;}
+  $('cfg').classList.remove('locked');
+  for(const k of ['name','high','low','hyst','remind','mailwait','interval','ssid','ntfy']) $(k).value=conf[k]??'';
+  $('sub').textContent='Connected to '+conf.name;
+  $('alarms').checked=!!conf.alarms; $('pushon').checked=!!conf.pushon;
+  mail=JSON.parse(dec.decode(await q(()=>mailC.readValue())));
+  $('fromLine').textContent=mail.from?('Sent from '+mail.from+(mail.senderOk?'.':'. The app password hasn\'t been put in the firmware yet, so no email will go out.')):'';
+  for(const k of ['to1','to2','to3']) $(k).value=mail[k]??'';
+  for(const k of ['pass','newpin']) $(k).value='';
+  $('passHint').textContent=conf.passSet?'Saved. Leave blank to keep it.':'Not set yet.';
+  $('tsHint').textContent=conf.tsSet?'The Write API Key is set in the firmware.':'No Write API Key in the firmware yet, so nothing is posted to ThingSpeak.';
+  placeBar();
+}
+
+$('connect').onclick=async()=>{
+  if(dev?.gatt.connected){dev.gatt.disconnect();return;}
+  try{
+    dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+    dev.addEventListener('gattserverdisconnected',()=>setConnected(false));
+    say('Connecting…');
+    const srv=await dev.gatt.connect();
+    const s=await srv.getPrimaryService(SVC);
+    cmdC=await s.getCharacteristic(CMD); cfgC=await s.getCharacteristic(CFG); mailC=await s.getCharacteristic(MAIL); staC=await s.getCharacteristic(STA);
+    // If the phone's BLE packet size (MTU) cuts the notification short, the JSON won't parse:
+    // then read the whole value instead (a read is not limited by the MTU).
+    staC.addEventListener('characteristicvaluechanged',e=>{try{showStatus(JSON.parse(dec.decode(e.target.value)))}catch(_){
+      q(()=>staC.readValue()).then(v=>showStatus(JSON.parse(dec.decode(v)))).catch(()=>{});}});
+    await staC.startNotifications();
+    setConnected(true);
+    await readConfig();
+    say('Connected. Enter the PIN to change settings.');
+    $('pin').focus();
+  }catch(e){ if(e.name!=='NotFoundError') say('Could not connect: '+e.message); }
+};
+
+$('unlock').onsubmit=async e=>{
+  e.preventDefault();
+  await send('pin='+$('pin').value);
+  await new Promise(r=>setTimeout(r,300));
+  await readConfig();
+  say(conf.locked?'Wrong PIN.':'Unlocked.');
+};
+
+$('gen').onclick=()=>{
+  const a=new Uint8Array(6); crypto.getRandomValues(a);
+  $('ntfy').value='coop-'+[...a].map(x=>x.toString(36).padStart(2,'0')).join('').slice(0,10);
+};
+
+$('cfg').onsubmit=async e=>{
+  e.preventDefault();
+  if(!conf||conf.locked){say('Unlock first.');return;}
+  const lines=[];
+  const num=k=>{const v=$(k).value.trim(); if(v!==''&&Number(v)!==Number(conf[k])) lines.push(k+'='+v);};
+  ['high','low','hyst','remind','mailwait','interval'].forEach(num);
+  if($('alarms').checked!==!!conf.alarms) lines.push('alarms='+($('alarms').checked?1:0));
+  if($('pushon').checked!==!!conf.pushon) lines.push('pushon='+($('pushon').checked?1:0));
+  if($('ssid').value!==conf.ssid) lines.push('ssid='+$('ssid').value);
+  if($('name').value.trim()&&$('name').value.trim()!==conf.name){
+    if(!/^[\x20-\x7e]{1,20}$/.test($('name').value.trim())||/["\\\[\]<>,;]/.test($('name').value)){$('saveMsg').textContent='Name: plain letters, digits and spaces only.';return;}
+    lines.push('name='+$('name').value.trim());
+  }
+  if($('ntfy').value.trim()!==conf.ntfy) lines.push('ntfy='+$('ntfy').value.trim());
+  for(const k of ['to1','to2','to3']) if($(k).value.trim()!==(mail[k]??'')) lines.push(k+'='+$(k).value.trim());
+  for(const k of ['pass','newpin']) if($(k).value) lines.push(k+'='+$(k).value);
+  if(!lines.length){$('saveMsg').textContent='Nothing changed.';return;}
+  if(lines.some(l=>enc.encode(l).length>190)){$('saveMsg').textContent='A value is too long.';return;}
+  $('saveMsg').textContent='Saving…';
+  try{
+    for(const l of lines) await send(l);
+    await send('save');
+    if(lines.some(l=>l.startsWith('name='))){$('saveMsg').textContent='Saved. The monitor is restarting with its new name. Connect again in about 10 seconds.';return;}
+    await new Promise(r=>setTimeout(r,400));
+    await readConfig();
+    $('saveMsg').textContent='Saved '+lines.length+' change'+(lines.length>1?'s':'')+'. Check the message above for any problem.';
+  }catch(err){
+    $('saveMsg').textContent=lines.some(l=>l.startsWith('name='))
+      ?'Saved. The monitor is restarting with its new name. Connect again in about 10 seconds.'
+      :'Save failed: '+err.message;
+  }
+};
+
+$('test').onclick=()=>send('test').catch(e=>say(e.message));
+$('reset').onclick=()=>send('resetminmax').catch(e=>say(e.message));
+$('reboot').onclick=()=>send('reboot').catch(()=>{});
+placeBar();
+}
+</script>
+</body>
+</html>
