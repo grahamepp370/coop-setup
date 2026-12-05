@@ -124,6 +124,7 @@ input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius
       </fieldset>
       <fieldset><legend>ThingSpeak</legend>
         <p class="msg" id="tsHint" style="grid-column:1/-1;margin:0"></p>
+        <label>ThingSpeak field <em>Which field (1 to 8) of your channel the temperature goes to.</em><input id="tsfield" type="number" min="1" max="8" step="1"></label>
         <label>Post every (seconds)<input id="interval" type="number" min="20" max="3600"></label>
       </fieldset>
       <fieldset><legend>Email alerts go to (main alert method)</legend>
@@ -199,7 +200,7 @@ async function readConfig(){
   conf=JSON.parse(dec.decode(v));
   if(conf.locked){$('cfg').classList.add('locked');return;}
   $('cfg').classList.remove('locked');
-  for(const k of ['name','high','low','hyst','remind','mailwait','interval','ssid','ntfy']) $(k).value=conf[k]??'';
+  for(const k of ['name','high','low','hyst','remind','mailwait','interval','tsfield','ssid','ntfy']) $(k).value=conf[k]??'';
   $('sub').textContent='Connected to '+conf.name;
   $('alarms').checked=!!conf.alarms; $('pushon').checked=!!conf.pushon;
   mail=JSON.parse(dec.decode(await q(()=>mailC.readValue())));
@@ -250,7 +251,9 @@ $('cfg').onsubmit=async e=>{
   if(!conf||conf.locked){say('Unlock first.');return;}
   const lines=[];
   const num=k=>{const v=$(k).value.trim(); if(v!==''&&Number(v)!==Number(conf[k])) lines.push(k+'='+v);};
-  ['high','low','hyst','remind','mailwait','interval'].forEach(num);
+  const tf=$('tsfield').value.trim();
+  if(tf!==''&&!/^[1-8]$/.test(tf)){$('saveMsg').textContent='ThingSpeak field must be a whole number from 1 to 8.';return;}
+  ['high','low','hyst','remind','mailwait','interval','tsfield'].forEach(num);
   if($('alarms').checked!==!!conf.alarms) lines.push('alarms='+($('alarms').checked?1:0));
   if($('pushon').checked!==!!conf.pushon) lines.push('pushon='+($('pushon').checked?1:0));
   if($('ssid').value!==conf.ssid) lines.push('ssid='+$('ssid').value);
