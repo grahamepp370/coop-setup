@@ -416,7 +416,7 @@ let devs=JSON.parse(localStorage.getItem('coopDevs')||'{}');
 function parseStatus(st){
   const m=/^f=([1-8]);(.*?);n=(.*)$/.exec(st||''); if(!m) return null;
   const d={n:m[3].trim()}; for(const kv of m[2].split(';')){const [k,v]=kv.split('='); d[k]=v;}
-  return [m[1],{n:d.n,lo:parseFloat(d.lo),hi:parseFloat(d.hi),on:d.on!=='0',al:d.al||'ok'}];
+  return [m[1],{n:d.n,u:d.u||'',lo:parseFloat(d.lo),hi:parseFloat(d.hi),on:d.on!=='0',al:d.al||'ok'}];
 }
 async function getStatus(){
   const r=await fetch(`https://api.thingspeak.com/channels/${encodeURIComponent(src.ch)}/feeds.json?api_key=${encodeURIComponent(src.key)}&results=500&status=true`,{cache:'no-store'});
@@ -425,11 +425,11 @@ async function getStatus(){
   try{localStorage.setItem('coopDevs',JSON.stringify(devs));}catch(_){}
 }
 
-// One tab per sensor: named by the monitor's own device name, else by the ThingSpeak field name.
-// Put the unit in brackets at the end of a field name, e.g. "Barn humidity (%)"; no unit means °C.
+// One tab per sensor: each enabled field of the channel, plus any field a sensor reports on.
 let tabsKey='', names={}, gen=0;
-const label=i=>{const m=/^(.*?)\s*[\(\[]([^\)\]]{1,10})[\)\]]\s*$/.exec(names[i]||''); let r=m?{name:m[1],unit:m[2]}:{name:names[i]||'',unit:'°C'};
-  if(devs[i]?.n) r.name=devs[i].n; else if(!r.name||/^Field Label \d$/.test(r.name)) r.name='Sensor '+i; return r;};
+// Names come only from the sensors themselves (n=), never from ThingSpeak field names, which stay
+// "Field 1".."Field 8" behind the scenes. Unit: the sensor's u= if it sends one, else °C.
+const label=i=>({name:devs[i]?.n||'Sensor '+i, unit:devs[i]?.u||'°C'});
 const unit=()=>label(src.f).unit, us=()=>(/^[°%]/.test(unit())?'':' ')+unit();
 function fillTabs(n){
   for(const i in devs) if(!(i in n)) n[i]='';
