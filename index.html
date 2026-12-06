@@ -88,6 +88,7 @@ input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius
 .empty{display:grid;place-items:center;height:100%;color:var(--mute);text-align:center;padding:0 20px}
 details{margin-top:14px;font-size:14px}
 summary{cursor:pointer;font-weight:600;color:var(--mute);min-height:32px}
+select{font:inherit;font-size:16px;font-weight:700;text-transform:none;letter-spacing:0;min-height:44px;padding:6px 10px;border-radius:9px;border:2px solid var(--line);background:var(--card);color:var(--ink);max-width:100%;margin-top:4px;display:block}
 details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:8px;align-items:end}
 </style>
 </head>
@@ -107,7 +108,8 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
 <main id="liveView">
   <section class="card hero" aria-live="polite">
     <div class="row" style="justify-content:space-between;align-items:flex-start">
-      <div><div class="lbl" id="lvName">Coop temperature</div>
+      <div><label class="lbl" for="lvField" style="display:block">Showing
+          <select id="lvField" aria-label="Which sensor to show"></select></label>
         <div class="temp" id="lvT">--<small> °C</small></div></div>
       <span class="state" id="lvAge">loading</span>
     </div>
@@ -136,7 +138,6 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
       <form id="src" class="row" autocomplete="off">
         <label>Channel ID<input id="srcCh" inputmode="numeric" spellcheck="false"></label>
         <label>Read API Key<input id="srcKey" spellcheck="false" autocapitalize="characters"></label>
-        <label>Field (1 to 8) <em>Same as the monitor's ThingSpeak field.</em><input id="srcF" type="number" min="1" max="8" step="1"></label>
         <button class="main">Save</button>
       </form>
     </details>
@@ -397,9 +398,21 @@ async function get(q){
   if(!r.ok) throw new Error(r.status===400||r.status===404?'key':'http '+r.status);
   const j=await r.json(); if(j===-1||!j.channel) throw new Error('key');
   const k='field'+src.f;
+  const names={}; for(let i=1;i<=8;i++) if(j.channel['field'+i]) names[i]=j.channel['field'+i];
+  fillPicker(names);
   return {name:j.channel[k]||'', pts:(j.feeds||[]).map(e=>({t:new Date(e.created_at),v:parseFloat(e[k])})).filter(p=>!isNaN(p.v))};
 }
 
+// Picker of the channel's fields (one per monitor), by the names set in ThingSpeak.
+let pickerKey='';
+function fillPicker(names){
+  if(!Object.keys(names).length) for(let i=1;i<=8;i++) names[i]='Field '+i;
+  if(!names[src.f]) names[src.f]='Field '+src.f;
+  const key=JSON.stringify(names)+src.f; if(key===pickerKey) return; pickerKey=key;
+  try{localStorage.setItem('coopNames',JSON.stringify(names));}catch(_){}
+  const sel=$('lvField'); sel.innerHTML='';
+  for(const i in names){const o=document.createElement('option');o.value=i;o.textContent=names[i];o.selected=+i===src.f;sel.appendChild(o);}
+}
 async function load(){
   if(busy) return; busy=true; $('lvRefresh').disabled=true;
   try{
@@ -417,11 +430,10 @@ async function load(){
     if(old){old.day=old.day.map(p=>({t:new Date(p.t),v:p.v}));old.series=old.range===range?old.series.map(p=>({t:new Date(p.t),v:p.v})):[];
       if(old.last) old.last.t=new Date(old.last.t); series=old.series; show(old,why+' Showing what was saved '+ago(Date.now()-old.at)+'.');}
     else {series=[]; $('lvMsg').textContent=why; draw();}
-  }finally{busy=false; $('lvRefresh').disabled=false;}
+  }finally{busy=false; $('lvRefresh').disabled=false; if(!series.length) draw();}
 }
 
 function show(s,msg){
-  $('lvName').textContent=s.name||'Coop temperature';
   $('subLive').textContent=s.name?('Live: '+s.name):'Live from ThingSpeak';
   const L=s.last, age=$('lvAge');
   $('lvT').firstChild.nodeValue=L?f1(L.v):'--';
@@ -502,12 +514,13 @@ function draw(){
 function markRange(){for(const b of $('ranges').children) b.setAttribute('aria-pressed',b.dataset.r===range);}
 $('ranges').onclick=e=>{const r=e.target.dataset?.r; if(!r||r===range)return; range=r; localStorage.setItem('coopRange',r); markRange(); series=[]; load(); draw();};
 $('lvRefresh').onclick=load;
-$('srcCh').value=src.ch; $('srcKey').value=src.key; $('srcF').value=src.f;
+$('srcCh').value=src.ch; $('srcKey').value=src.key;
+fillPicker(JSON.parse(localStorage.getItem('coopNames')||'{}'));
+$('lvField').onchange=()=>{src.f=+$('lvField').value; localStorage.setItem('coopSrc',JSON.stringify(src)); localStorage.removeItem('coopLast'); series=[]; load(); draw();};
 $('src').onsubmit=e=>{
   e.preventDefault();
-  const f=+$('srcF').value; if(!(f>=1&&f<=8&&Number.isInteger(f))){$('lvMsg').textContent='Field must be a whole number from 1 to 8.';return;}
-  src={ch:$('srcCh').value.trim()||DEF.ch,key:$('srcKey').value.trim()||DEF.key,f};
-  localStorage.setItem('coopSrc',JSON.stringify(src)); localStorage.removeItem('coopLast'); series=[]; load();
+  src={ch:$('srcCh').value.trim()||DEF.ch,key:$('srcKey').value.trim()||DEF.key,f:src.f};
+  localStorage.setItem('coopSrc',JSON.stringify(src)); localStorage.removeItem('coopLast'); localStorage.removeItem('coopNames'); pickerKey=''; series=[]; load();
 };
 let rz=0; addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(draw,150);});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&location.hash!=='#setup')load();});
