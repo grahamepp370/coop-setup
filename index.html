@@ -65,9 +65,9 @@ input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius
 .banner{background:var(--straw);color:#2a1d0c;border-radius:12px;padding:12px 16px;font-size:15px}
 .hide{display:none!important}
 .locked fieldset{opacity:.5;pointer-events:none}
-/* Tabs: Temperature (live from ThingSpeak, no Bluetooth needed) | Setup (Bluetooth). */
-.tabs{position:sticky;top:0;z-index:5;display:flex;background:#8a241d;padding:0 max(5vw,16px)}
-.tabs a{flex:0 1 auto;color:#fff;opacity:.8;text-decoration:none;font-weight:700;padding:12px 16px;border-bottom:4px solid transparent;min-height:44px}
+/* Tabs: one per sensor (live from ThingSpeak, no Bluetooth needed), then Setup (Bluetooth). */
+.tabs{position:sticky;top:0;z-index:5;display:flex;overflow-x:auto;scrollbar-width:none;white-space:nowrap;background:#8a241d;padding:0 max(5vw,16px)}
+.tabs a{flex:0 0 auto;color:#fff;opacity:.8;text-decoration:none;font-weight:700;padding:12px 16px;border-bottom:4px solid transparent;min-height:44px}
 .tabs a[aria-current=page]{opacity:1;border-bottom-color:var(--straw)}
 .lbl{font-size:14px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
 .state.stale{background:var(--straw);color:#2a1d0c}
@@ -88,7 +88,6 @@ input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius
 .empty{display:grid;place-items:center;height:100%;color:var(--mute);text-align:center;padding:0 20px}
 details{margin-top:14px;font-size:14px}
 summary{cursor:pointer;font-weight:600;color:var(--mute);min-height:32px}
-select{font:inherit;font-size:16px;font-weight:700;text-transform:none;letter-spacing:0;min-height:44px;padding:6px 10px;border-radius:9px;border:2px solid var(--line);background:var(--card);color:var(--ink);max-width:100%;margin-top:4px;display:block}
 details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:8px;align-items:end}
 </style>
 </head>
@@ -101,16 +100,15 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
   </div>
 </header>
 <nav class="tabs" aria-label="Views">
-  <a href="#live" id="tabLive">Temperature</a>
-  <a href="#setup" id="tabSetup">Setup (Bluetooth)</a>
+  <span id="sensorTabs" style="display:contents"><a href="#f1">Sensor 1</a></span>
+  <a href="#setup" id="tabSetup">Setup</a>
 </nav>
 
 <main id="liveView">
   <section class="card hero" aria-live="polite">
     <div class="row" style="justify-content:space-between;align-items:flex-start">
-      <div><label class="lbl" for="lvField" style="display:block">Showing
-          <select id="lvField" aria-label="Which sensor to show"></select></label>
-        <div class="temp" id="lvT">--<small> °C</small></div></div>
+      <div><div class="lbl" id="lvName">Sensor</div>
+        <div class="temp" id="lvT">--<small id="lvU"> °C</small></div></div>
       <span class="state" id="lvAge">loading</span>
     </div>
     <div class="grid">
@@ -373,10 +371,16 @@ let src={...DEF,...JSON.parse(localStorage.getItem('coopSrc')||'{}')};
 let range=localStorage.getItem('coopRange')||'24h', series=[], timer=null, busy=false;
 
 // ---- tabs ----
-function route(){
+function markTabs(){
   const setup=location.hash==='#setup';
+  for(const a of $('sensorTabs').children){const on=!setup&&a.dataset.f==src.f; on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'); if(on)a.scrollIntoView({inline:'nearest',block:'nearest'});}
+  setup?$('tabSetup').setAttribute('aria-current','page'):$('tabSetup').removeAttribute('aria-current');
+}
+function route(){
+  const setup=location.hash==='#setup', m=/^#f([1-8])$/.exec(location.hash);
+  if(m&&+m[1]!==src.f){src.f=+m[1]; localStorage.setItem('coopSrc',JSON.stringify(src)); series=[];}
+  markTabs();
   $('liveView').classList.toggle('hide',setup); $('setupView').classList.toggle('hide',!setup);
-  $(setup?'tabSetup':'tabLive').setAttribute('aria-current','page'); $(setup?'tabLive':'tabSetup').removeAttribute('aria-current');
   if(!setup){load(); draw();}
   $('connect').classList.toggle('hide',!setup);
   $('sub').classList.toggle('hide',!setup); $('subLive').classList.toggle('hide',setup);
@@ -399,42 +403,50 @@ async function get(q){
   const j=await r.json(); if(j===-1||!j.channel) throw new Error('key');
   const k='field'+src.f;
   const names={}; for(let i=1;i<=8;i++) if(j.channel['field'+i]) names[i]=j.channel['field'+i];
-  fillPicker(names);
+  fillTabs(names);
   return {name:j.channel[k]||'', pts:(j.feeds||[]).map(e=>({t:new Date(e.created_at),v:parseFloat(e[k])})).filter(p=>!isNaN(p.v))};
 }
 
-// Picker of the channel's fields (one per monitor), by the names set in ThingSpeak.
-let pickerKey='';
-function fillPicker(names){
-  if(!Object.keys(names).length) for(let i=1;i<=8;i++) names[i]='Field '+i;
-  if(!names[src.f]) names[src.f]='Field '+src.f;
-  const key=JSON.stringify(names)+src.f; if(key===pickerKey) return; pickerKey=key;
-  try{localStorage.setItem('coopNames',JSON.stringify(names));}catch(_){}
-  const sel=$('lvField'); sel.innerHTML='';
-  for(const i in names){const o=document.createElement('option');o.value=i;o.textContent=names[i];o.selected=+i===src.f;sel.appendChild(o);}
+// One tab per sensor: each field of the channel, named by its ThingSpeak field name.
+// Put the unit in brackets at the end of a field name, e.g. "Barn humidity (%)"; no unit means °C.
+let tabsKey='', names={}, gen=0;
+const label=i=>{const m=/^(.*?)\s*[\(\[]([^\)\]]{1,10})[\)\]]\s*$/.exec(names[i]||''); return m?{name:m[1],unit:m[2]}:{name:names[i]||'Sensor '+i,unit:'°C'};};
+const unit=()=>label(src.f).unit, us=()=>(/^[°%]/.test(unit())?'':' ')+unit();
+function fillTabs(n){
+  if(!Object.keys(n).length) n={[src.f]:'Sensor '+src.f};
+  const key=JSON.stringify(n); if(key===tabsKey) return; tabsKey=key; names=n;
+  try{localStorage.setItem('coopNames',key);}catch(_){}
+  $('sensorTabs').innerHTML='';
+  for(const i in n){const a=document.createElement('a');a.href='#f'+i;a.dataset.f=i;a.textContent=label(i).name;$('sensorTabs').appendChild(a);}
+  if(!n[src.f]&&location.hash!=='#setup'){location.replace('#f'+Object.keys(n)[0]);return;}
+  markTabs();
 }
 async function load(){
-  if(busy) return; busy=true; $('lvRefresh').disabled=true;
+  const g=++gen, f=src.f; busy=true; $('lvRefresh').disabled=true;
   try{
     const day=await get(RANGES['24h']);
     let last=day.pts[day.pts.length-1];
     if(!last){const one=await get('results=1'); last=one.pts[0];}
-    series=range==='24h'?day.pts:(await get(RANGES[range])).pts;
-    const snap={name:day.name,day:day.pts,last,series,range,at:Date.now()};
-    try{localStorage.setItem('coopLast',JSON.stringify(snap));}catch(_){}
+    const ser=range==='24h'?day.pts:(await get(RANGES[range])).pts;
+    if(g!==gen) return; // the person switched sensor or range meanwhile
+    series=ser;
+    const snap={f,name:day.name,day:day.pts,last,series,range,at:Date.now()};
+    try{localStorage.setItem('coopLast'+f,JSON.stringify(snap));}catch(_){}
     show(snap,'');
   }catch(e){
-    const old=JSON.parse(localStorage.getItem('coopLast')||'null');
+    if(g!==gen) return;
+    const old=JSON.parse(localStorage.getItem('coopLast'+f)||'null');
     const why=e.message==='key'?'ThingSpeak refused the channel ID or Read API Key. Check "Data source" below.'
       :!navigator.onLine?'No internet.':'Could not reach ThingSpeak.';
     if(old){old.day=old.day.map(p=>({t:new Date(p.t),v:p.v}));old.series=old.range===range?old.series.map(p=>({t:new Date(p.t),v:p.v})):[];
       if(old.last) old.last.t=new Date(old.last.t); series=old.series; show(old,why+' Showing what was saved '+ago(Date.now()-old.at)+'.');}
     else {series=[]; $('lvMsg').textContent=why; draw();}
-  }finally{busy=false; $('lvRefresh').disabled=false; if(!series.length) draw();}
+  }finally{if(g!==gen)return; busy=false; $('lvRefresh').disabled=false; if(!series.length) draw();}
 }
 
 function show(s,msg){
-  $('subLive').textContent=s.name?('Live: '+s.name):'Live from ThingSpeak';
+  $('lvName').textContent=label(src.f).name; $('lvU').textContent=us();
+  $('subLive').textContent='Live: '+label(src.f).name;
   const L=s.last, age=$('lvAge');
   $('lvT').firstChild.nodeValue=L?f1(L.v):'--';
   $('lvAt').textContent=L?when(L.t):'--';
@@ -450,9 +462,9 @@ function show(s,msg){
   const d24=s.day.filter(p=>p.t>=Date.now()-86400000);
   if(d24.length){
     const mx=d24.reduce((a,b)=>b.v>a.v?b:a), mn=d24.reduce((a,b)=>b.v<a.v?b:a), av=d24.reduce((a,b)=>a+b.v,0)/d24.length;
-    $('lvMx').textContent=f1(mx.v)+' °C'; $('lvMxAt').textContent='24 h max, '+when(mx.t);
-    $('lvMn').textContent=f1(mn.v)+' °C'; $('lvMnAt').textContent='24 h min, '+when(mn.t);
-    $('lvAvg').textContent=f1(av)+' °C';
+    $('lvMx').textContent=f1(mx.v)+us(); $('lvMxAt').textContent='24 h max, '+when(mx.t);
+    $('lvMn').textContent=f1(mn.v)+us(); $('lvMnAt').textContent='24 h min, '+when(mn.t);
+    $('lvAvg').textContent=f1(av)+us();
   }else{$('lvMx').textContent=$('lvMn').textContent=$('lvAvg').textContent='--';$('lvMxAt').textContent='24 h max';$('lvMnAt').textContent='24 h min';}
   $('lvMsg').textContent=msg||('Checked '+tm(new Date())+'. Refreshes every minute.');
   draw();
@@ -477,7 +489,7 @@ function draw(){
     el('line',{class:'gl',x1:ml,x2:W-mr,y1:Y(v),y2:Y(v)},svg);
     el('text',{class:'ax',x:ml-6,y:Y(v)+4,'text-anchor':'end'},svg).textContent=f1(v).replace('.0','');
   }
-  if(lo<0&&hi>0) el('line',{class:'zero',x1:ml,x2:W-mr,y1:Y(0),y2:Y(0)},svg);
+  if(lo<0&&hi>0&&unit().startsWith('°')) el('line',{class:'zero',x1:ml,x2:W-mr,y1:Y(0),y2:Y(0)},svg);
   // x ticks on local hour/day boundaries
   const hrs={'6h':1,'24h':4,'7d':24,'30d':168}[range], d=new Date(x0);
   if(hrs<24){d.setMinutes(0,0,0);d.setHours(Math.ceil(d.getHours()/hrs)*hrs);}else{d.setHours(24,0,0,0);}
@@ -503,7 +515,7 @@ function draw(){
     const p=Math.abs(series[a].t-t)<Math.abs(series[b].t-t)?series[a]:series[b], x=X(+p.t);
     xh.setAttribute('x1',x);xh.setAttribute('x2',x);xh.setAttribute('visibility','visible');
     dot.setAttribute('cx',x);dot.setAttribute('cy',Y(p.v));dot.setAttribute('visibility','visible');
-    tip.innerHTML='<b>'+f1(p.v)+' °C</b> · '+p.t.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+' '+tm(p.t)+(range==='7d'||range==='30d'?' (avg)':'');
+    tip.innerHTML='<b>'+f1(p.v)+us()+'</b> · '+p.t.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+' '+tm(p.t)+(range==='7d'||range==='30d'?' (avg)':'');
     tip.classList.remove('hide'); tip.style.left=Math.max(tip.offsetWidth/2,Math.min(W-tip.offsetWidth/2,x))+'px';
   };
   const hide=()=>{xh.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');tip.classList.add('hide');};
@@ -515,17 +527,17 @@ function markRange(){for(const b of $('ranges').children) b.setAttribute('aria-p
 $('ranges').onclick=e=>{const r=e.target.dataset?.r; if(!r||r===range)return; range=r; localStorage.setItem('coopRange',r); markRange(); series=[]; load(); draw();};
 $('lvRefresh').onclick=load;
 $('srcCh').value=src.ch; $('srcKey').value=src.key;
-fillPicker(JSON.parse(localStorage.getItem('coopNames')||'{}'));
-$('lvField').onchange=()=>{src.f=+$('lvField').value; localStorage.setItem('coopSrc',JSON.stringify(src)); localStorage.removeItem('coopLast'); series=[]; load(); draw();};
+
 $('src').onsubmit=e=>{
   e.preventDefault();
   src={ch:$('srcCh').value.trim()||DEF.ch,key:$('srcKey').value.trim()||DEF.key,f:src.f};
-  localStorage.setItem('coopSrc',JSON.stringify(src)); localStorage.removeItem('coopLast'); localStorage.removeItem('coopNames'); pickerKey=''; series=[]; load();
+  localStorage.setItem('coopSrc',JSON.stringify(src)); for(let i=1;i<=8;i++) localStorage.removeItem('coopLast'+i); localStorage.removeItem('coopNames'); tabsKey=''; series=[]; load();
 };
 let rz=0; addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(draw,150);});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&location.hash!=='#setup')load();});
 timer=setInterval(()=>{if(!document.hidden&&location.hash!=='#setup')load();},60000);
-markRange(); route();
+markRange(); fillTabs(JSON.parse(localStorage.getItem('coopNames')||'{}'));
+if(location.hash!=='#setup'&&!/^#f[1-8]$/.test(location.hash)) location.replace('#f'+src.f); else route();
 }
 </script>
 <script>
