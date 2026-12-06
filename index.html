@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Coop Monitor Setup</title>
+<title>Coop Monitor</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#a8322a">
 <link rel="icon" href="icon-192.png">
@@ -65,18 +65,85 @@ input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius
 .banner{background:var(--straw);color:#2a1d0c;border-radius:12px;padding:12px 16px;font-size:15px}
 .hide{display:none!important}
 .locked fieldset{opacity:.5;pointer-events:none}
+/* Tabs: Temperature (live from ThingSpeak, no Bluetooth needed) | Setup (Bluetooth). */
+.tabs{position:sticky;top:0;z-index:5;display:flex;background:#8a241d;padding:0 max(5vw,16px)}
+.tabs a{flex:0 1 auto;color:#fff;opacity:.8;text-decoration:none;font-weight:700;padding:12px 16px;border-bottom:4px solid transparent;min-height:44px}
+.tabs a[aria-current=page]{opacity:1;border-bottom-color:var(--straw)}
+.lbl{font-size:14px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.state.stale{background:var(--straw);color:#2a1d0c}
+.seg{display:flex;border:2px solid var(--red2);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:40px;padding:0 14px}
+.seg button[aria-pressed=true]{background:var(--red2);color:#fff}
+.chart{position:relative;height:clamp(240px,42vh,380px);margin-top:12px;touch-action:pan-y;user-select:none}
+.chart svg{display:block;width:100%;height:100%;overflow:visible}
+.chart .ax{font-size:12px;fill:var(--mute);font-variant-numeric:tabular-nums}
+.chart .gl{stroke:var(--line);stroke-width:1}
+.chart .zero{stroke:var(--cold);stroke-width:1;stroke-dasharray:4 4}
+.chart .ln{fill:none;stroke:var(--red2);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .ar{fill:var(--red2);opacity:.08}
+.chart .xh{stroke:var(--ink);stroke-width:1;opacity:.5}
+.chart .dot{fill:var(--red2);stroke:var(--card);stroke-width:2}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 9px;border-radius:8px;white-space:nowrap;transform:translateX(-50%)}
+.tip b{font-size:15px}
+.empty{display:grid;place-items:center;height:100%;color:var(--mute);text-align:center;padding:0 20px}
+details{margin-top:14px;font-size:14px}
+summary{cursor:pointer;font-weight:600;color:var(--mute);min-height:32px}
+details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:8px;align-items:end}
 </style>
 </head>
 <body>
 <header>
-  <div><h1>Coop Monitor</h1><p id="sub">Not connected</p></div>
+  <div><h1>Coop Monitor</h1><p id="sub">Not connected</p><p id="subLive">Live from ThingSpeak</p></div>
   <div class="row" style="gap:10px">
     <button id="install" class="hide" style="border-color:#fff;color:#fff">Install app</button>
     <button class="main" id="connect">Connect by Bluetooth</button>
   </div>
 </header>
+<nav class="tabs" aria-label="Views">
+  <a href="#live" id="tabLive">Temperature</a>
+  <a href="#setup" id="tabSetup">Setup (Bluetooth)</a>
+</nav>
 
-<main>
+<main id="liveView">
+  <section class="card hero" aria-live="polite">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div><div class="lbl" id="lvName">Coop temperature</div>
+        <div class="temp" id="lvT">--<small> °C</small></div></div>
+      <span class="state" id="lvAge">loading</span>
+    </div>
+    <div class="grid">
+      <div class="stat"><b id="lvMx">--</b><span id="lvMxAt">24 h max</span></div>
+      <div class="stat"><b id="lvMn">--</b><span id="lvMnAt">24 h min</span></div>
+      <div class="stat"><b id="lvAvg">--</b><span>24 h average</span></div>
+      <div class="stat"><b id="lvAt" style="font-size:18px">--</b><span>Last reading</span></div>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <span class="msg" id="lvMsg" style="margin:0"></span>
+      <button id="lvRefresh">Refresh</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">History</h2>
+      <div class="seg" role="group" aria-label="Time range" id="ranges">
+        <button data-r="6h">6 h</button><button data-r="24h">24 h</button><button data-r="7d">7 days</button><button data-r="30d">30 days</button>
+      </div>
+    </div>
+    <div class="chart" id="chart"></div>
+    <details>
+      <summary>Data source (ThingSpeak)</summary>
+      <form id="src" class="row" autocomplete="off">
+        <label>Channel ID<input id="srcCh" inputmode="numeric" spellcheck="false"></label>
+        <label>Read API Key<input id="srcKey" spellcheck="false" autocapitalize="characters"></label>
+        <label>Field (1 to 8) <em>Same as the monitor's ThingSpeak field.</em><input id="srcF" type="number" min="1" max="8" step="1"></label>
+        <button class="main">Save</button>
+      </form>
+    </details>
+  </section>
+</main>
+
+<main id="setupView" class="hide">
   <div id="nobt" class="banner hide" style="grid-column:1/-1">
     This browser can't use Bluetooth. Open this file in <b>Chrome</b> or <b>Edge</b> on a computer or Android phone.
     On an iPhone, use the free <b>Bluefy</b> browser app. If you opened it inside another app, open it directly instead.
@@ -292,6 +359,160 @@ $('test').onclick=()=>send('test').catch(e=>say(e.message));
 $('reset').onclick=()=>send('resetminmax').catch(e=>say(e.message));
 $('reboot').onclick=()=>send('reboot').catch(()=>{});
 placeBar();
+}
+</script>
+<script>
+// ---- Live temperature from ThingSpeak (works without Bluetooth) ----
+{
+// The Read API Key only allows reading. Never put the Write key in this page.
+const DEF={ch:'3610102',key:'TLWWK70ANO073KA1',f:1};
+const $=id=>document.getElementById(id);
+const RANGES={'6h':'minutes=360','24h':'minutes=1440','7d':'days=7&average=10','30d':'days=30&average=60'};
+let src={...DEF,...JSON.parse(localStorage.getItem('coopSrc')||'{}')};
+let range=localStorage.getItem('coopRange')||'24h', series=[], timer=null, busy=false;
+
+// ---- tabs ----
+function route(){
+  const setup=location.hash==='#setup';
+  $('liveView').classList.toggle('hide',setup); $('setupView').classList.toggle('hide',!setup);
+  $(setup?'tabSetup':'tabLive').setAttribute('aria-current','page'); $(setup?'tabLive':'tabSetup').removeAttribute('aria-current');
+  if(!setup){load(); draw();}
+  $('connect').classList.toggle('hide',!setup);
+  $('sub').classList.toggle('hide',!setup); $('subLive').classList.toggle('hide',setup);
+}
+addEventListener('hashchange',route);
+
+// ---- formatting ----
+const f1=v=>v==null||isNaN(v)?'--':(v<0?'−':'')+Math.abs(v).toFixed(1);
+const tm=d=>d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const sameDay=(a,b)=>a.toDateString()===b.toDateString();
+const when=d=>sameDay(d,new Date())?tm(d):d.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+' '+tm(d);
+function ago(ms){const m=Math.round(ms/60000); if(m<1)return 'just now'; if(m<60)return m+' min ago';
+  const h=Math.round(m/60); if(h<48)return h+' h ago'; return Math.round(h/24)+' days ago';}
+
+// ---- data ----
+const url=q=>`https://api.thingspeak.com/channels/${encodeURIComponent(src.ch)}/fields/${src.f}.json?api_key=${encodeURIComponent(src.key)}&${q}`;
+async function get(q){
+  const r=await fetch(url(q),{cache:'no-store'});
+  if(!r.ok) throw new Error(r.status===400||r.status===404?'key':'http '+r.status);
+  const j=await r.json(); if(j===-1||!j.channel) throw new Error('key');
+  const k='field'+src.f;
+  return {name:j.channel[k]||'', pts:(j.feeds||[]).map(e=>({t:new Date(e.created_at),v:parseFloat(e[k])})).filter(p=>!isNaN(p.v))};
+}
+
+async function load(){
+  if(busy) return; busy=true; $('lvRefresh').disabled=true;
+  try{
+    const day=await get(RANGES['24h']);
+    let last=day.pts[day.pts.length-1];
+    if(!last){const one=await get('results=1'); last=one.pts[0];}
+    series=range==='24h'?day.pts:(await get(RANGES[range])).pts;
+    const snap={name:day.name,day:day.pts,last,series,range,at:Date.now()};
+    try{localStorage.setItem('coopLast',JSON.stringify(snap));}catch(_){}
+    show(snap,'');
+  }catch(e){
+    const old=JSON.parse(localStorage.getItem('coopLast')||'null');
+    const why=e.message==='key'?'ThingSpeak refused the channel ID or Read API Key. Check "Data source" below.'
+      :!navigator.onLine?'No internet.':'Could not reach ThingSpeak.';
+    if(old){old.day=old.day.map(p=>({t:new Date(p.t),v:p.v}));old.series=old.range===range?old.series.map(p=>({t:new Date(p.t),v:p.v})):[];
+      if(old.last) old.last.t=new Date(old.last.t); series=old.series; show(old,why+' Showing what was saved '+ago(Date.now()-old.at)+'.');}
+    else {series=[]; $('lvMsg').textContent=why; draw();}
+  }finally{busy=false; $('lvRefresh').disabled=false;}
+}
+
+function show(s,msg){
+  $('lvName').textContent=s.name||'Coop temperature';
+  $('subLive').textContent=s.name?('Live: '+s.name):'Live from ThingSpeak';
+  const L=s.last, age=$('lvAge');
+  $('lvT').firstChild.nodeValue=L?f1(L.v):'--';
+  $('lvAt').textContent=L?when(L.t):'--';
+  if(!L){age.className='state fault';age.textContent='No readings yet';}
+  else{
+    // "Stale" = no reading for 3 posting intervals (at least 5 min).
+    const gaps=s.day.slice(1).map((p,i)=>p.t-s.day[i].t).sort((a,b)=>a-b);
+    const step=gaps.length?gaps[gaps.length>>1]:60000, late=Math.max(300000,3*step), old=Date.now()-L.t;
+    age.className='state '+(old<late?'ok':old<6*late?'stale':'fault');
+    age.textContent=(old<late?'Updated ':'No new reading · ')+ago(old);
+  }
+  // Rolling last 24 hours, like the ThingSpeak viewer apps.
+  const d24=s.day.filter(p=>p.t>=Date.now()-86400000);
+  if(d24.length){
+    const mx=d24.reduce((a,b)=>b.v>a.v?b:a), mn=d24.reduce((a,b)=>b.v<a.v?b:a), av=d24.reduce((a,b)=>a+b.v,0)/d24.length;
+    $('lvMx').textContent=f1(mx.v)+' °C'; $('lvMxAt').textContent='24 h max, '+when(mx.t);
+    $('lvMn').textContent=f1(mn.v)+' °C'; $('lvMnAt').textContent='24 h min, '+when(mn.t);
+    $('lvAvg').textContent=f1(av)+' °C';
+  }else{$('lvMx').textContent=$('lvMn').textContent=$('lvAvg').textContent='--';$('lvMxAt').textContent='24 h max';$('lvMnAt').textContent='24 h min';}
+  $('lvMsg').textContent=msg||('Checked '+tm(new Date())+'. Refreshes every minute.');
+  draw();
+}
+
+// ---- chart: one line, crosshair + tooltip on touch/hover ----
+const NS='http://www.w3.org/2000/svg';
+function el(n,a,p){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e;}
+function niceStep(span,n){const raw=span/n,p=10**Math.floor(Math.log10(raw)),m=raw/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p;}
+function draw(){
+  const box=$('chart'); box.innerHTML='';
+  if(!series.length){box.innerHTML='<div class="empty">'+(busy?'Loading…':'No readings in this time range.')+'</div>';return;}
+  const W=box.clientWidth,H=box.clientHeight,ml=40,mr=8,mt=34,mb=26,w=W-ml-mr,h=H-mt-mb;
+  if(w<50) return;
+  const spanMs={'6h':6,'24h':24,'7d':168,'30d':720}[range]*3600000, x1=Date.now(), x0=x1-spanMs;
+  let lo=Math.min(...series.map(p=>p.v)),hi=Math.max(...series.map(p=>p.v));
+  if(hi-lo<2){const c=(hi+lo)/2;lo=c-1;hi=c+1;}
+  const ys=niceStep(hi-lo,4); lo=Math.floor(lo/ys)*ys; hi=Math.ceil(hi/ys)*ys;
+  const X=t=>ml+(t-x0)/spanMs*w, Y=v=>mt+(hi-v)/(hi-lo)*h;
+  const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'Temperature, last '+range},box);
+  for(let v=lo;v<=hi+1e-9;v+=ys){
+    el('line',{class:'gl',x1:ml,x2:W-mr,y1:Y(v),y2:Y(v)},svg);
+    el('text',{class:'ax',x:ml-6,y:Y(v)+4,'text-anchor':'end'},svg).textContent=f1(v).replace('.0','');
+  }
+  if(lo<0&&hi>0) el('line',{class:'zero',x1:ml,x2:W-mr,y1:Y(0),y2:Y(0)},svg);
+  // x ticks on local hour/day boundaries
+  const hrs={'6h':1,'24h':4,'7d':24,'30d':168}[range], d=new Date(x0);
+  if(hrs<24){d.setMinutes(0,0,0);d.setHours(Math.ceil(d.getHours()/hrs)*hrs);}else{d.setHours(24,0,0,0);}
+  for(;d<=x1;hrs<24?d.setHours(d.getHours()+hrs):d.setDate(d.getDate()+hrs/24)){
+    const x=X(+d); if(x<ml+12||x>W-mr-12) continue;
+    el('text',{class:'ax',x,y:H-6,'text-anchor':'middle'},svg).textContent=
+      hrs<24?d.toLocaleTimeString([], {hour:'numeric'}):d.toLocaleDateString([], hrs===24?{weekday:'short'}:{month:'short',day:'numeric'});
+  }
+  // break the line where the monitor was offline (gap > 4x the usual spacing)
+  const gaps=series.slice(1).map((p,i)=>p.t-series[i].t).sort((a,b)=>a-b), brk=Math.max(4*(gaps[gaps.length>>1]||60000),900000);
+  let dl='',da='',seg=[];
+  const flush=()=>{if(!seg.length)return;dl+='M'+seg.join('L');
+    da+=`M${seg[0].split(',')[0]},${mt+h}L${seg.join('L')}L${seg[seg.length-1].split(',')[0]},${mt+h}Z`;seg=[];};
+  series.forEach((p,i)=>{if(i&&p.t-series[i-1].t>brk)flush();seg.push(X(+p.t).toFixed(1)+','+Y(p.v).toFixed(1));});
+  flush();
+  el('path',{class:'ar',d:da},svg); el('path',{class:'ln',d:dl},svg);
+  // crosshair
+  const xh=el('line',{class:'xh',y1:mt,y2:mt+h,visibility:'hidden'},svg), dot=el('circle',{class:'dot',r:5,visibility:'hidden'},svg);
+  const tip=document.createElement('div'); tip.className='tip hide'; box.appendChild(tip);
+  const pick=e=>{
+    const r=svg.getBoundingClientRect(), t=x0+(e.clientX-r.left-ml)/w*spanMs;
+    let a=0,b=series.length-1; while(b-a>1){const m=(a+b)>>1; series[m].t<t?a=m:b=m;}
+    const p=Math.abs(series[a].t-t)<Math.abs(series[b].t-t)?series[a]:series[b], x=X(+p.t);
+    xh.setAttribute('x1',x);xh.setAttribute('x2',x);xh.setAttribute('visibility','visible');
+    dot.setAttribute('cx',x);dot.setAttribute('cy',Y(p.v));dot.setAttribute('visibility','visible');
+    tip.innerHTML='<b>'+f1(p.v)+' °C</b> · '+p.t.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+' '+tm(p.t)+(range==='7d'||range==='30d'?' (avg)':'');
+    tip.classList.remove('hide'); tip.style.left=Math.max(tip.offsetWidth/2,Math.min(W-tip.offsetWidth/2,x))+'px';
+  };
+  const hide=()=>{xh.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');tip.classList.add('hide');};
+  svg.addEventListener('pointermove',pick); svg.addEventListener('pointerdown',pick); svg.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hide();}); // on a phone the cursor stays where you lifted your finger
+}
+
+// ---- controls ----
+function markRange(){for(const b of $('ranges').children) b.setAttribute('aria-pressed',b.dataset.r===range);}
+$('ranges').onclick=e=>{const r=e.target.dataset?.r; if(!r||r===range)return; range=r; localStorage.setItem('coopRange',r); markRange(); series=[]; load(); draw();};
+$('lvRefresh').onclick=load;
+$('srcCh').value=src.ch; $('srcKey').value=src.key; $('srcF').value=src.f;
+$('src').onsubmit=e=>{
+  e.preventDefault();
+  const f=+$('srcF').value; if(!(f>=1&&f<=8&&Number.isInteger(f))){$('lvMsg').textContent='Field must be a whole number from 1 to 8.';return;}
+  src={ch:$('srcCh').value.trim()||DEF.ch,key:$('srcKey').value.trim()||DEF.key,f};
+  localStorage.setItem('coopSrc',JSON.stringify(src)); localStorage.removeItem('coopLast'); series=[]; load();
+};
+let rz=0; addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(draw,150);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&location.hash!=='#setup')load();});
+timer=setInterval(()=>{if(!document.hidden&&location.hash!=='#setup')load();},60000);
+markRange(); route();
 }
 </script>
 <script>
