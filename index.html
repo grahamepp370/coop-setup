@@ -78,6 +78,8 @@ input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius
 .chart svg{display:block;width:100%;height:100%;overflow:visible}
 .chart .ax{font-size:12px;fill:var(--mute);font-variant-numeric:tabular-nums}
 .chart .gl{stroke:var(--line);stroke-width:1}
+.chart .lim{stroke-width:1.5;stroke-dasharray:6 4}.chart .lim.h{stroke:var(--red)}.chart .lim.l{stroke:var(--cold)}
+.chart .limt{font-size:12px;font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}.chart .limt.h{fill:var(--red2)}.chart .limt.l{fill:var(--cold)}
 .chart .zero{stroke:var(--cold);stroke-width:1;stroke-dasharray:4 4}
 .chart .ln{fill:none;stroke:var(--red2);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .chart .ar{fill:var(--red2);opacity:.08}
@@ -109,7 +111,7 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
     <div class="row" style="justify-content:space-between;align-items:flex-start">
       <div><div class="lbl" id="lvName">Sensor</div>
         <div class="temp" id="lvT">--<small id="lvU"> °C</small></div></div>
-      <span class="state" id="lvAge">loading</span>
+      <div style="display:grid;gap:6px;justify-items:end"><span class="state" id="lvAge">loading</span><span class="state hide" id="lvAl"></span></div>
     </div>
     <div class="grid">
       <div class="stat"><b id="lvMx">--</b><span id="lvMxAt">24 h max</span></div>
@@ -117,6 +119,7 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
       <div class="stat"><b id="lvAvg">--</b><span>24 h average</span></div>
       <div class="stat"><b id="lvAt" style="font-size:18px">--</b><span>Last reading</span></div>
     </div>
+    <div class="msg hide" id="lvLim" style="margin:0;color:var(--ink);font-weight:600"></div>
     <div class="row" style="justify-content:space-between">
       <span class="msg" id="lvMsg" style="margin:0"></span>
       <button id="lvRefresh">Refresh</button>
@@ -407,15 +410,32 @@ async function get(q){
   return {name:j.channel[k]||'', pts:(j.feeds||[]).map(e=>({t:new Date(e.created_at),v:parseFloat(e[k])})).filter(p=>!isNaN(p.v))};
 }
 
-// One tab per sensor: each field of the channel, named by its ThingSpeak field name.
+// Each Coop Monitor sends a status text with every reading, keyed by its own field:
+// "f=1;lo=-10.0;hi=32.0;on=1;al=ok;n=Smith coop". Read the channel's recent entries for them.
+let devs=JSON.parse(localStorage.getItem('coopDevs')||'{}');
+function parseStatus(st){
+  const m=/^f=([1-8]);(.*?);n=(.*)$/.exec(st||''); if(!m) return null;
+  const d={n:m[3].trim()}; for(const kv of m[2].split(';')){const [k,v]=kv.split('='); d[k]=v;}
+  return [m[1],{n:d.n,lo:parseFloat(d.lo),hi:parseFloat(d.hi),on:d.on!=='0',al:d.al||'ok'}];
+}
+async function getStatus(){
+  const r=await fetch(`https://api.thingspeak.com/channels/${encodeURIComponent(src.ch)}/feeds.json?api_key=${encodeURIComponent(src.key)}&results=500&status=true`,{cache:'no-store'});
+  if(!r.ok) return; const j=await r.json(); if(!j||!j.feeds) return;
+  for(const e of j.feeds){const p=parseStatus(e.status); if(p) devs[p[0]]={...p[1],t:e.created_at};} // oldest first, so newest wins
+  try{localStorage.setItem('coopDevs',JSON.stringify(devs));}catch(_){}
+}
+
+// One tab per sensor: named by the monitor's own device name, else by the ThingSpeak field name.
 // Put the unit in brackets at the end of a field name, e.g. "Barn humidity (%)"; no unit means °C.
 let tabsKey='', names={}, gen=0;
-const label=i=>{const m=/^(.*?)\s*[\(\[]([^\)\]]{1,10})[\)\]]\s*$/.exec(names[i]||''); return m?{name:m[1],unit:m[2]}:{name:names[i]||'Sensor '+i,unit:'°C'};};
+const label=i=>{const m=/^(.*?)\s*[\(\[]([^\)\]]{1,10})[\)\]]\s*$/.exec(names[i]||''); let r=m?{name:m[1],unit:m[2]}:{name:names[i]||'',unit:'°C'};
+  if(devs[i]?.n) r.name=devs[i].n; else if(!r.name||/^Field Label \d$/.test(r.name)) r.name='Sensor '+i; return r;};
 const unit=()=>label(src.f).unit, us=()=>(/^[°%]/.test(unit())?'':' ')+unit();
 function fillTabs(n){
-  if(!Object.keys(n).length) n={[src.f]:'Sensor '+src.f};
-  const key=JSON.stringify(n); if(key===tabsKey) return; tabsKey=key; names=n;
-  try{localStorage.setItem('coopNames',key);}catch(_){}
+  for(const i in devs) if(!(i in n)) n[i]='';
+  if(!Object.keys(n).length) n={[src.f]:''};
+  const key=JSON.stringify(n)+JSON.stringify(Object.keys(devs).map(i=>devs[i].n)); if(key===tabsKey) return; tabsKey=key; names=n;
+  try{localStorage.setItem('coopNames',JSON.stringify(n));}catch(_){}
   $('sensorTabs').innerHTML='';
   for(const i in n){const a=document.createElement('a');a.href='#f'+i;a.dataset.f=i;a.textContent=label(i).name;$('sensorTabs').appendChild(a);}
   if(!n[src.f]&&location.hash!=='#setup'){location.replace('#f'+Object.keys(n)[0]);return;}
@@ -424,6 +444,7 @@ function fillTabs(n){
 async function load(){
   const g=++gen, f=src.f; busy=true; $('lvRefresh').disabled=true;
   try{
+    await getStatus().catch(()=>{});
     const day=await get(RANGES['24h']);
     let last=day.pts[day.pts.length-1];
     if(!last){const one=await get('results=1'); last=one.pts[0];}
@@ -447,6 +468,13 @@ async function load(){
 function show(s,msg){
   $('lvName').textContent=label(src.f).name; $('lvU').textContent=us();
   $('subLive').textContent='Live: '+label(src.f).name;
+  const D=devs[src.f], al=$('lvAl'), lim=$('lvLim');
+  if(D&&!isNaN(D.lo)&&!isNaN(D.hi)){
+    lim.classList.remove('hide');
+    lim.textContent=D.on?('Alarms: low '+f1(D.lo)+us()+' · high '+f1(D.hi)+us()):'Alarms are off on this monitor';
+    al.classList.toggle('hide',!D.on||D.al==='ok');
+    al.className='state '+(D.al==='high'?'high':'low')+(!D.on||D.al==='ok'?' hide':''); al.textContent=D.al==='high'?'HIGH alarm':'LOW alarm';
+  }else{lim.classList.add('hide');al.classList.add('hide');}
   const L=s.last, age=$('lvAge');
   $('lvT').firstChild.nodeValue=L?f1(L.v):'--';
   $('lvAt').textContent=L?when(L.t):'--';
@@ -484,12 +512,16 @@ function draw(){
   if(hi-lo<2){const c=(hi+lo)/2;lo=c-1;hi=c+1;}
   const ys=niceStep(hi-lo,4); lo=Math.floor(lo/ys)*ys; hi=Math.ceil(hi/ys)*ys;
   const X=t=>ml+(t-x0)/spanMs*w, Y=v=>mt+(hi-v)/(hi-lo)*h;
+  // Alarm limits: the axis auto-scales to the data only; a limit line shows when it falls inside that scale.
+  const D=devs[src.f], lims=D&&D.on?[[D.hi,'h','high '],[D.lo,'l','low ']].filter(([v])=>!isNaN(v)&&v>=lo&&v<=hi):[];
   const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'Temperature, last '+range},box);
   for(let v=lo;v<=hi+1e-9;v+=ys){
     el('line',{class:'gl',x1:ml,x2:W-mr,y1:Y(v),y2:Y(v)},svg);
     el('text',{class:'ax',x:ml-6,y:Y(v)+4,'text-anchor':'end'},svg).textContent=f1(v).replace('.0','');
   }
-  if(lo<0&&hi>0&&unit().startsWith('°')) el('line',{class:'zero',x1:ml,x2:W-mr,y1:Y(0),y2:Y(0)},svg);
+  if(lo<0&&hi>0&&unit().startsWith('°')&&!lims.some(l=>l[0]===0)) el('line',{class:'zero',x1:ml,x2:W-mr,y1:Y(0),y2:Y(0)},svg);
+  for(const [v,c,t] of lims){el('line',{class:'lim '+c,x1:ml,x2:W-mr,y1:Y(v),y2:Y(v)},svg);
+    el('text',{class:'limt '+c,x:W-mr,y:Y(v)+(c==='h'?-5:14),'text-anchor':'end'},svg).textContent=t+f1(v);}
   // x ticks on local hour/day boundaries
   const hrs={'6h':1,'24h':4,'7d':24,'30d':168}[range], d=new Date(x0);
   if(hrs<24){d.setMinutes(0,0,0);d.setHours(Math.ceil(d.getHours()/hrs)*hrs);}else{d.setHours(24,0,0,0);}
@@ -531,7 +563,7 @@ $('srcCh').value=src.ch; $('srcKey').value=src.key;
 $('src').onsubmit=e=>{
   e.preventDefault();
   src={ch:$('srcCh').value.trim()||DEF.ch,key:$('srcKey').value.trim()||DEF.key,f:src.f};
-  localStorage.setItem('coopSrc',JSON.stringify(src)); for(let i=1;i<=8;i++) localStorage.removeItem('coopLast'+i); localStorage.removeItem('coopNames'); tabsKey=''; series=[]; load();
+  localStorage.setItem('coopSrc',JSON.stringify(src)); for(let i=1;i<=8;i++) localStorage.removeItem('coopLast'+i); localStorage.removeItem('coopNames'); localStorage.removeItem('coopDevs'); devs={}; tabsKey=''; series=[]; load();
 };
 let rz=0; addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(draw,150);});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&location.hash!=='#setup')load();});
