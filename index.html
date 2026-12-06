@@ -73,7 +73,8 @@ input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius
 .lbl{font-size:14px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
 .state.stale{background:var(--warn);color:#2a1d0c}
 .seg{display:flex;border:2px solid var(--red2);border-radius:10px;overflow:hidden}
-.seg button{border:0;border-radius:0;min-height:40px;padding:0 14px}
+.seg button{border:0;border-radius:0;min-height:40px;padding:0 12px;white-space:nowrap}
+#custom label{flex:1 1 130px}
 .seg button[aria-pressed=true]{background:var(--red2);color:var(--card)}
 .chart{position:relative;height:clamp(240px,42vh,380px);margin-top:12px;touch-action:pan-y;user-select:none}
 .chart svg{display:block;width:100%;height:100%;overflow:visible}
@@ -131,10 +132,19 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
     <div class="row" style="justify-content:space-between">
       <h2 style="margin:0">History</h2>
       <div class="seg" role="group" aria-label="Time range" id="ranges">
-        <button data-r="6h">6 h</button><button data-r="24h">24 h</button><button data-r="7d">7 days</button><button data-r="30d">30 days</button>
+        <button data-r="6h">6h</button><button data-r="24h">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button><button data-r="custom">Dates</button>
       </div>
     </div>
+    <form id="custom" class="row hide" style="margin-top:12px;align-items:end" autocomplete="off">
+      <label>From<input id="cFrom" type="date"></label>
+      <label>To<input id="cTo" type="date"></label>
+      <button class="main">Show</button>
+    </form>
     <div class="chart" id="chart"></div>
+    <div class="row" style="justify-content:space-between;margin-top:10px">
+      <span class="msg" id="csvMsg" style="margin:0"></span>
+      <button id="csv">Download CSV</button>
+    </div>
     <details>
       <summary>Data source (ThingSpeak)</summary>
       <form id="src" class="row" autocomplete="off">
@@ -378,6 +388,22 @@ const $=id=>document.getElementById(id);
 const RANGES={'6h':'minutes=360','24h':'minutes=1440','7d':'days=7&average=10','30d':'days=30&average=60'};
 let src={...DEF,...JSON.parse(localStorage.getItem('coopSrc')||'{}')};
 let range=localStorage.getItem('coopRange')||'24h', series=[], timer=null, busy=false;
+// Custom range: whole local days, From 00:00 to the end of To (or now, if To is today).
+const dstr=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let cust=JSON.parse(localStorage.getItem('coopCustom')||'null')||{from:dstr(new Date(Date.now()-6*864e5)),to:dstr(new Date())};
+function span(){
+  if(range!=='custom'){const x1=Date.now();return [x1-{'6h':6,'24h':24,'7d':168,'30d':720}[range]*3600000,x1];}
+  const a=new Date(cust.from+'T00:00:00'), b=new Date(cust.to+'T00:00:00'); b.setDate(b.getDate()+1);
+  return [+a, Math.min(+b, Date.now())];
+}
+// ThingSpeak wants UTC "YYYY-MM-DD HH:NN:SS". Long ranges are averaged so one request covers them.
+const utc=ms=>new Date(ms).toISOString().slice(0,19).replace('T',' ');
+function avgFor(ms){const d=ms/864e5; return d<=3?0:d<=14?10:d<=45?60:d<=180?240:1440;}
+function rangeQuery(){
+  if(range!=='custom') return RANGES[range];
+  const [a,b]=span(), av=avgFor(b-a);
+  return 'start='+encodeURIComponent(utc(a))+'&end='+encodeURIComponent(utc(b))+(av?'&average='+av:'')+'&results=8000';
+}
 
 // ---- tabs ----
 function markTabs(){
@@ -454,10 +480,10 @@ async function load(){
     const day=await get(RANGES['24h']);
     let last=day.pts[day.pts.length-1];
     if(!last){const one=await get('results=1'); last=one.pts[0];}
-    const ser=range==='24h'?day.pts:(await get(RANGES[range])).pts;
+    const ser=range==='24h'?day.pts:(await get(rangeQuery())).pts;
     if(g!==gen) return; // the person switched sensor or range meanwhile
     series=ser;
-    const snap={f,name:day.name,day:day.pts,last,series,range,at:Date.now()};
+    const snap={f,name:day.name,day:day.pts,last,series,range:range+(range==='custom'?cust.from+cust.to:''),at:Date.now()};
     try{localStorage.setItem('coopLast'+f,JSON.stringify(snap));}catch(_){}
     show(snap,'');
   }catch(e){
@@ -465,7 +491,7 @@ async function load(){
     const old=JSON.parse(localStorage.getItem('coopLast'+f)||'null');
     const why=e.message==='key'?'ThingSpeak refused the channel ID or Read API Key. Check "Data source" below.'
       :!navigator.onLine?'No internet.':'Could not reach ThingSpeak.';
-    if(old){old.day=old.day.map(p=>({t:new Date(p.t),v:p.v}));old.series=old.range===range?old.series.map(p=>({t:new Date(p.t),v:p.v})):[];
+    if(old){old.day=old.day.map(p=>({t:new Date(p.t),v:p.v}));old.series=old.range===range+(range==='custom'?cust.from+cust.to:'')?old.series.map(p=>({t:new Date(p.t),v:p.v})):[];
       if(old.last) old.last.t=new Date(old.last.t); series=old.series; show(old,why+' Showing what was saved '+ago(Date.now()-old.at)+'.');}
     else {series=[]; $('lvMsg').textContent=why; draw();}
   }finally{if(g!==gen)return; busy=false; $('lvRefresh').disabled=false; if(!series.length) draw();}
@@ -513,14 +539,14 @@ function draw(){
   if(!series.length){box.innerHTML='<div class="empty">'+(busy?'Loading…':'No readings in this time range.')+'</div>';return;}
   const W=box.clientWidth,H=box.clientHeight,ml=40,mr=8,mt=34,mb=26,w=W-ml-mr,h=H-mt-mb;
   if(w<50) return;
-  const spanMs={'6h':6,'24h':24,'7d':168,'30d':720}[range]*3600000, x1=Date.now(), x0=x1-spanMs;
+  const [x0,x1]=span(), spanMs=x1-x0;
   let lo=Math.min(...series.map(p=>p.v)),hi=Math.max(...series.map(p=>p.v));
   if(hi-lo<2){const c=(hi+lo)/2;lo=c-1;hi=c+1;}
   const ys=niceStep(hi-lo,4); lo=Math.floor(lo/ys)*ys; hi=Math.ceil(hi/ys)*ys;
   const X=t=>ml+(t-x0)/spanMs*w, Y=v=>mt+(hi-v)/(hi-lo)*h;
   // Alarm limits: the axis auto-scales to the data only; a limit line shows when it falls inside that scale.
   const D=devs[src.f], lims=D&&D.on?[[D.hi,'h','high '],[D.lo,'l','low ']].filter(([v])=>!isNaN(v)&&v>=lo&&v<=hi):[];
-  const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'Temperature, last '+range},box);
+  const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':label(src.f).name+' history'},box);
   for(let v=lo;v<=hi+1e-9;v+=ys){
     el('line',{class:'gl',x1:ml,x2:W-mr,y1:Y(v),y2:Y(v)},svg);
     el('text',{class:'ax',x:ml-6,y:Y(v)+4,'text-anchor':'end'},svg).textContent=f1(v).replace('.0','');
@@ -529,12 +555,13 @@ function draw(){
   for(const [v,c,t] of lims){el('line',{class:'lim '+c,x1:ml,x2:W-mr,y1:Y(v),y2:Y(v)},svg);
     el('text',{class:'limt '+c,x:W-mr,y:Y(v)+(c==='h'?-5:14),'text-anchor':'end'},svg).textContent=t+f1(v);}
   // x ticks on local hour/day boundaries
-  const hrs={'6h':1,'24h':4,'7d':24,'30d':168}[range], d=new Date(x0);
+  // About 5 ticks: pick the step from hours to months.
+  const hrs=[1,2,4,6,12,24,48,72,168,336,720,1440,2160].find(hh=>spanMs/(hh*3600000)<=6)||4320, d=new Date(x0);
   if(hrs<24){d.setMinutes(0,0,0);d.setHours(Math.ceil(d.getHours()/hrs)*hrs);}else{d.setHours(24,0,0,0);}
   for(;d<=x1;hrs<24?d.setHours(d.getHours()+hrs):d.setDate(d.getDate()+hrs/24)){
     const x=X(+d); if(x<ml+12||x>W-mr-12) continue;
     el('text',{class:'ax',x,y:H-6,'text-anchor':'middle'},svg).textContent=
-      hrs<24?d.toLocaleTimeString([], {hour:'numeric'}):d.toLocaleDateString([], hrs===24?{weekday:'short'}:{month:'short',day:'numeric'});
+      hrs<24?d.toLocaleTimeString([], {hour:'numeric'}):d.toLocaleDateString([], hrs===24&&spanMs<=8*864e5?{weekday:'short'}:{month:'short',day:'numeric'});
   }
   // break the line where the monitor was offline (gap > 4x the usual spacing)
   const gaps=series.slice(1).map((p,i)=>p.t-series[i].t).sort((a,b)=>a-b), brk=Math.max(4*(gaps[gaps.length>>1]||60000),900000);
@@ -553,7 +580,7 @@ function draw(){
     const p=Math.abs(series[a].t-t)<Math.abs(series[b].t-t)?series[a]:series[b], x=X(+p.t);
     xh.setAttribute('x1',x);xh.setAttribute('x2',x);xh.setAttribute('visibility','visible');
     dot.setAttribute('cx',x);dot.setAttribute('cy',Y(p.v));dot.setAttribute('visibility','visible');
-    tip.innerHTML='<b>'+f1(p.v)+us()+'</b> · '+p.t.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+' '+tm(p.t)+(range==='7d'||range==='30d'?' (avg)':'');
+    tip.innerHTML='<b>'+f1(p.v)+us()+'</b> · '+p.t.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+' '+tm(p.t)+(isAvg()?' (avg)':'');
     tip.classList.remove('hide'); tip.style.left=Math.max(tip.offsetWidth/2,Math.min(W-tip.offsetWidth/2,x))+'px';
   };
   const hide=()=>{xh.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');tip.classList.add('hide');};
@@ -561,8 +588,39 @@ function draw(){
 }
 
 // ---- controls ----
-function markRange(){for(const b of $('ranges').children) b.setAttribute('aria-pressed',b.dataset.r===range);}
+const isAvg=()=>range==='7d'||range==='30d'||(range==='custom'&&avgFor(span()[1]-span()[0])>0);
+function markRange(){for(const b of $('ranges').children) b.setAttribute('aria-pressed',b.dataset.r===range); $('custom').classList.toggle('hide',range!=='custom');}
 $('ranges').onclick=e=>{const r=e.target.dataset?.r; if(!r||r===range)return; range=r; localStorage.setItem('coopRange',r); markRange(); series=[]; load(); draw();};
+$('cFrom').value=cust.from; $('cTo').value=cust.to; $('cTo').max=$('cFrom').max=dstr(new Date());
+$('custom').onsubmit=e=>{e.preventDefault();
+  let a=$('cFrom').value,b=$('cTo').value; if(!a||!b) return; if(a>b)[a,b]=[b,a];
+  cust={from:a,to:b}; $('cFrom').value=a; $('cTo').value=b; localStorage.setItem('coopCustom',JSON.stringify(cust)); series=[]; load(); draw();};
+
+// CSV of the shown range at full detail (not averaged). ThingSpeak gives at most 8000 readings per
+// request, newest first, so long ranges are fetched in pieces, walking back from the end.
+$('csv').onclick=async()=>{
+  const btn=$('csv'), msg=$('csvMsg'), f=src.f, [a,b]=span(); btn.disabled=true;
+  try{
+    let end=b, rows=[];
+    for(let i=0;i<40;i++){
+      msg.textContent='Getting readings… '+rows.length;
+      const r=await get('start='+encodeURIComponent(utc(a))+'&end='+encodeURIComponent(utc(end))+'&results=8000');
+      rows=r.pts.concat(rows);
+      if(r.pts.length<8000) break;
+      end=+r.pts[0].t-1000;
+    }
+    if(!rows.length){msg.textContent='No readings in this range.';return;}
+    const L=label(f), q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+    const pad=n=>String(n).padStart(2,'0'), loc=d=>dstr(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+    const csv=['Time (local),Time (UTC),'+q(L.name+' ('+L.unit+')')].concat(rows.map(p=>loc(p.t)+','+p.t.toISOString()+','+p.v)).join('\r\n');
+    const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
+    const A=document.createElement('a'); A.href=url;
+    A.download=(L.name.replace(/[^\w-]+/g,'_')||'sensor')+'_'+dstr(new Date(a))+'_to_'+dstr(new Date(b-1))+'.csv';
+    document.body.appendChild(A); A.click(); A.remove(); setTimeout(()=>URL.revokeObjectURL(url),5000);
+    msg.textContent='Downloaded '+rows.length+' readings.';
+  }catch(e){msg.textContent=e.message==='key'?'ThingSpeak refused the key.':'Could not download: '+(navigator.onLine?'ThingSpeak did not answer.':'no internet.');}
+  finally{btn.disabled=false;}
+};
 $('lvRefresh').onclick=load;
 $('srcCh').value=src.ch; $('srcKey').value=src.key;
 
