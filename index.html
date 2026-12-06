@@ -207,6 +207,8 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
         <label>Recipient 1<input id="to1" type="email" maxlength="64" spellcheck="false"></label>
         <label>Recipient 2 <em>Optional.</em><input id="to2" type="email" maxlength="64" spellcheck="false"></label>
         <label>Recipient 3 <em>Optional.</em><input id="to3" type="email" maxlength="64" spellcheck="false"></label>
+        <label>Recipient 4 <em>Optional.</em><input id="to4" type="email" maxlength="64" spellcheck="false"></label>
+        <label>Recipient 5 <em>Optional.</em><input id="to5" type="email" maxlength="64" spellcheck="false"></label>
         <label>Email timeout (hours) <em>At most one email per this many hours. Anything in between is sent as one update when it ends. 0 = no limit.</em>
           <input id="mailwait" type="number" step="0.1" min="0" max="72"></label>
         <p class="msg" id="fromLine" style="grid-column:1/-1;margin:0"></p>
@@ -281,7 +283,7 @@ async function readConfig(){
   $('alarms').checked=!!conf.alarms; $('pushon').checked=!!conf.pushon;
   mail=JSON.parse(dec.decode(await q(()=>mailC.readValue())));
   $('fromLine').textContent=mail.from?('Sent from '+mail.from+(mail.senderOk?'.':'. The app password hasn\'t been put in the firmware yet, so no email will go out.')):'';
-  for(const k of ['to1','to2','to3']) $(k).value=mail[k]??'';
+  for(const k of ['to1','to2','to3','to4','to5']){$(k).value=mail[k]??''; $(k).closest('label').classList.toggle('hide',!(k in mail));}
   for(const k of ['pass','newpin']) $(k).value='';
   $('passHint').textContent=conf.passSet?'Saved. Leave blank to keep it.':'Not set yet.';
   $('tsHint').textContent=conf.tsSet?'The Write API Key is set in the firmware.':'No Write API Key in the firmware yet, so nothing is posted to ThingSpeak.';
@@ -338,7 +340,7 @@ $('cfg').onsubmit=async e=>{
     lines.push('name='+$('name').value.trim());
   }
   if($('ntfy').value.trim()!==conf.ntfy) lines.push('ntfy='+$('ntfy').value.trim());
-  for(const k of ['to1','to2','to3']) if($(k).value.trim()!==(mail[k]??'')) lines.push(k+'='+$(k).value.trim());
+  for(const k of ['to1','to2','to3','to4','to5']) if((k in mail)&&$(k).value.trim()!==(mail[k]??'')) lines.push(k+'='+$(k).value.trim());
   for(const k of ['pass','newpin']) if($(k).value) lines.push(k+'='+$(k).value);
   if(!lines.length){$('saveMsg').textContent='Nothing changed.';return;}
   if(lines.some(l=>enc.encode(l).length>190)){$('saveMsg').textContent='A value is too long.';return;}
