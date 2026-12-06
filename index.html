@@ -268,9 +268,12 @@ function showStatus(s){
 
 // Bar runs from (low - 10) to (high + 10) so both limits are always visible.
 function placeBar(t){
-  const lo=conf?conf.low:-10, hi=conf?conf.high:32, a=lo-10, b=hi+10, pct=v=>Math.max(0,Math.min(100,(v-a)/(b-a)*100))+'%';
+  // The monitor only shares its alarm limits once unlocked; until then the limit marks are hidden.
+  const known=conf&&conf.low!=null&&conf.high!=null;
+  const lo=known?conf.low:-10, hi=known?conf.high:32, a=lo-10, b=hi+10, pct=v=>Math.max(0,Math.min(100,(v-a)/(b-a)*100))+'%';
   $('lo').style.left=$('loL').style.left=pct(lo); $('hi').style.left=$('hiL').style.left=pct(hi);
-  $('loL').textContent='low '+lo; $('hiL').textContent='high '+hi;
+  $('loL').textContent=known?'low '+lo:''; $('hiL').textContent=known?'high '+hi:'';
+  $('lo').style.visibility=$('hi').style.visibility=known?'':'hidden';
   if(t!=null) $('mk').style.left=pct(t);
 }
 
