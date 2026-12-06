@@ -638,7 +638,17 @@ if(location.hash!=='#setup'&&!/^#f[1-8]$/.test(location.hash)) location.replace(
 </script>
 <script>
 // Installable app (Android Chrome): offline copy + an "Install app" button.
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Updates: the app checks for a new version each time it's opened or brought back to the front,
+// and reloads itself once when one is installed, so people never need to reinstall.
+if('serviceWorker' in navigator){
+  const had=!!navigator.serviceWorker.controller; let reloaded=false;
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden) reg.update().catch(()=>{});});
+  }).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(had&&!reloaded&&location.hash!=='#setup'){reloaded=true; location.reload();}
+  });
+}
 (()=>{let ask=null;const b=document.getElementById('install');
  addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;b.classList.remove('hide')});
  b.onclick=async()=>{if(!ask)return;ask.prompt();await ask.userChoice;ask=null;b.classList.add('hide')};
