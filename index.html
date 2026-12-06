@@ -612,7 +612,7 @@ $('csv').onclick=async()=>{
     if(!rows.length){msg.textContent='No readings in this range.';return;}
     const L=label(f), q=v=>'"'+String(v).replace(/"/g,'""')+'"';
     const pad=n=>String(n).padStart(2,'0'), loc=d=>dstr(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
-    const csv=['Time (local),Time (UTC),'+q(L.name+' ('+L.unit+')')].concat(rows.map(p=>loc(p.t)+','+p.t.toISOString()+','+p.v)).join('\r\n');
+    const csv=['Time,'+q(L.name+' ('+L.unit+')')].concat(rows.map(p=>loc(p.t)+','+p.v)).join('\r\n');
     const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
     const A=document.createElement('a'); A.href=url;
     A.download=(L.name.replace(/[^\w-]+/g,'_')||'sensor')+'_'+dstr(new Date(a))+'_to_'+dstr(new Date(b-1))+'.csv';
