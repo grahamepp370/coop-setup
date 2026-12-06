@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coop Monitor Setup</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#a8322a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 /* VOICE: a barn-door control panel: plain, sturdy, readable in a dim coop on a phone.
    IDEA: the stencilled board by the coop door: big live reading on top, settings below.
@@ -66,7 +70,10 @@ input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius
 <body>
 <header>
   <div><h1>Coop Monitor</h1><p id="sub">Not connected</p></div>
-  <button class="main" id="connect">Connect by Bluetooth</button>
+  <div class="row" style="gap:10px">
+    <button id="install" class="hide" style="border-color:#fff;color:#fff">Install app</button>
+    <button class="main" id="connect">Connect by Bluetooth</button>
+  </div>
 </header>
 
 <main>
@@ -286,6 +293,14 @@ $('reset').onclick=()=>send('resetminmax').catch(e=>say(e.message));
 $('reboot').onclick=()=>send('reboot').catch(()=>{});
 placeBar();
 }
+</script>
+<script>
+// Installable app (Android Chrome): offline copy + an "Install app" button.
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+(()=>{let ask=null;const b=document.getElementById('install');
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;b.classList.remove('hide')});
+ b.onclick=async()=>{if(!ask)return;ask.prompt();await ask.userChoice;ask=null;b.classList.add('hide')};
+ addEventListener('appinstalled',()=>b.classList.add('hide'));})();
 </script>
 </body>
 </html>

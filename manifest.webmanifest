@@ -1,0 +1,17 @@
+{
+  "name": "Coop Monitor",
+  "short_name": "Coop",
+  "description": "Set up and check the chicken coop temperature monitor over Bluetooth.",
+  "id": "/coop-setup/",
+  "start_url": "/coop-setup/",
+  "scope": "/coop-setup/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f3ea",
+  "theme_color": "#a8322a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
