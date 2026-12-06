@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parking sensor setup</title>
+<style>
+/* Garage parking sensor: phone setup over Bluetooth (Chrome on Android, Bluefy on iPhone).
+   Talks to the sensor unit's BLE service; UUIDs must match parking_sensor_unit.ino. */
+:root{--bg:#15171a;--card:#1f2226;--ink:#eef0f2;--dim:#9aa1a9;--line:#2e3238;
+  --red:#ff3b30;--yellow:#ffb000;--green:#2ecc71;--off:#3a3f46;--accent:#4aa3ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:480px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:24px;margin:0 0 4px}
+.sub{color:var(--dim);font-size:14px;margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.live{display:flex;align-items:center;gap:18px}
+.lamp{width:84px;height:84px;border-radius:50%;flex:none;background:var(--off);
+  box-shadow:inset 0 -6px 12px rgba(0,0,0,.35);transition:background .2s,box-shadow .2s}
+.lamp.R{background:var(--red);box-shadow:0 0 28px var(--red)}
+.lamp.Y{background:var(--yellow);box-shadow:0 0 28px var(--yellow)}
+.lamp.G{background:var(--green);box-shadow:0 0 28px var(--green)}
+.dist{font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.zone{color:var(--dim);margin-top:6px}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+label{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}
+label i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:0}
+input{width:100%;font-size:18px;padding:10px;border-radius:10px;border:1px solid var(--line);
+  background:#14161a;color:var(--ink);font-variant-numeric:tabular-nums}
+input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{width:100%;min-height:48px;font-size:16px;font-weight:600;border-radius:12px;border:0;
+  background:#2c3138;color:var(--ink);margin-top:10px;cursor:pointer}
+button.primary{background:var(--accent);color:#06121f}
+button:disabled{opacity:.4;cursor:default}
+.msg{min-height:1.5em;font-size:14px;color:var(--dim);margin-top:10px}
+.msg.err{color:#ff8a80}
+.hint{font-size:13px;color:var(--dim);margin:6px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Parking sensor</h1>
+  <p class="sub" id="state">Not connected</p>
+
+  <button class="primary" id="connect">Connect</button>
+
+  <div class="card live" style="margin-top:14px">
+    <div class="lamp" id="lamp"></div>
+    <div>
+      <div class="dist" id="dist">–</div>
+      <div class="zone" id="zone">Distance from the sensor</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div><label for="stop"><i style="background:var(--red)"></i>Stop (m)</label>
+        <input id="stop" type="number" inputmode="decimal" step="0.01" min="0.05" max="4"></div>
+      <div><label for="warn"><i style="background:var(--yellow)"></i>Warn (m)</label>
+        <input id="warn" type="number" inputmode="decimal" step="0.01" min="0.05" max="4"></div>
+      <div><label for="go"><i style="background:var(--green)"></i>Go (m)</label>
+        <input id="go" type="number" inputmode="decimal" step="0.01" min="0.05" max="4"></div>
+    </div>
+    <button class="primary" id="save" disabled>Save distances</button>
+    <button id="teach" disabled>Set stop to current distance</button>
+    <p class="hint">Park the truck where it should stop first. Warn and go move by the same amount.</p>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="card">
+    <button id="test" disabled>Light test</button>
+    <p class="hint">The ring shows red, yellow, then green for a second each.</p>
+  </div>
+</main>
+
+<script>
+{
+const SVC = '7a1e0001-5c3b-4d6f-9e2a-1b8c4f6d2a10';
+const CMD = '7a1e0002-5c3b-4d6f-9e2a-1b8c4f6d2a10';
+const STATUS = '7a1e0003-5c3b-4d6f-9e2a-1b8c4f6d2a10';
+const SETTINGS = '7a1e0004-5c3b-4d6f-9e2a-1b8c4f6d2a10';
+const ZONES = {O: 'Off', G: 'Green: keep coming', Y: 'Yellow: slow down', R: 'Red: stop'};
+
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+let device = null, cmdChar = null, setChar = null, lastCount = null, firstFill = true;
+
+function setState(t) { $('state').textContent = t; }
+function showMsg(t, err) { $('msg').textContent = t; $('msg').className = 'msg' + (err ? ' err' : ''); }
+function enable(on) { for (const id of ['save', 'teach', 'test']) $(id).disabled = !on; }
+
+async function readSettings(fill) {
+  const v = dec.decode(await setChar.readValue());          // "0.50 0.90 2.00|message"
+  const [nums, ...rest] = v.split('|');
+  const [s, w, g] = nums.trim().split(/\s+/);
+  if (fill) { $('stop').value = s; $('warn').value = w; $('go').value = g; }
+  return rest.join('|');
+}
+
+async function onStatus(e) {
+  const [d, z, n] = dec.decode(e.target.value).trim().split(/\s+/);
+  const m = parseFloat(d);
+  $('dist').textContent = m < 0 ? 'No echo' : m.toFixed(2) + ' m';
+  $('lamp').className = 'lamp ' + (z || 'O');
+  $('zone').textContent = ZONES[z] || '';
+  if (lastCount !== null && n !== lastCount) {             // a command finished: show its result
+    try {
+      const text = await readSettings(true);
+      showMsg(text, /^(Rejected|Teach failed|Unknown)/.test(text));
+    } catch (err) { /* next update will retry */ }
+  }
+  lastCount = n;
+}
+
+async function send(text) {
+  if (!cmdChar) return;
+  try {
+    const data = enc.encode(text);
+    if (cmdChar.writeValueWithResponse) await cmdChar.writeValueWithResponse(data);
+    else await cmdChar.writeValue(data);
+  } catch (err) { showMsg('Could not send: ' + err.message, true); }
+}
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    showMsg('This browser has no Bluetooth. Use Chrome on Android, or the Bluefy app on iPhone.', true);
+    return;
+  }
+  try {
+    if (!device) {
+      device = await navigator.bluetooth.requestDevice({filters: [{services: [SVC]}]});
+      device.addEventListener('gattserverdisconnected', () => {
+        cmdChar = setChar = null; enable(false);
+        setState('Disconnected'); $('connect').textContent = 'Reconnect'; $('connect').hidden = false;
+      });
+    }
+    setState('Connecting…');
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    cmdChar = await svc.getCharacteristic(CMD);
+    setChar = await svc.getCharacteristic(SETTINGS);
+    const st = await svc.getCharacteristic(STATUS);
+    await readSettings(true);
+    st.addEventListener('characteristicvaluechanged', onStatus);
+    await st.startNotifications();
+    lastCount = null;
+    setState('Connected to ' + (device.name || 'Parking sensor'));
+    $('connect').hidden = true;
+    enable(true);
+    showMsg('');
+  } catch (err) {
+    setState('Not connected');
+    if (err.name !== 'NotFoundError') showMsg(err.message, true);   // NotFoundError = picker cancelled
+  }
+}
+
+$('connect').addEventListener('click', connect);
+$('save').addEventListener('click', () => {
+  const v = ['stop', 'warn', 'go'].map(id => parseFloat($(id).value));
+  if (v.some(isNaN)) { showMsg('Fill in all three distances.', true); return; }
+  if (!(v[0] < v[1] && v[1] < v[2])) { showMsg('Stop must be less than warn, and warn less than go.', true); return; }
+  showMsg('Saving…');
+  send('set ' + v.map(x => x.toFixed(2)).join(' '));
+});
+$('teach').addEventListener('click', () => { showMsg('Setting stop…'); send('teach'); });
+$('test').addEventListener('click', () => { showMsg('Testing the light…'); send('test'); });
+}
+</script>
+</body>
+</html>
