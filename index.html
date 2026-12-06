@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Coop Monitor</title>
+<title>Farm Monitor</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#005a2f">
 <link rel="icon" href="icon-192.png">
@@ -96,7 +96,7 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
 </head>
 <body>
 <header>
-  <div><h1>Coop Monitor</h1><p id="sub">Not connected</p><p id="subLive">Live from ThingSpeak</p></div>
+  <div><h1>Farm Monitor</h1><p id="sub">Not connected</p><p id="subLive">Live from ThingSpeak</p></div>
   <div class="row" style="gap:10px">
     <button id="install" class="hide" style="border-color:#fff;color:#fff">Install app</button>
     <button class="main" id="connect">Connect by Bluetooth</button>
@@ -185,7 +185,7 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
 
     <form id="cfg" class="locked" autocomplete="off" style="margin-top:16px">
       <fieldset><legend>This monitor</legend>
-        <label>Device name <em>Shown when you connect and at the start of every alert, e.g. "Smith coop". Up to 20 characters. Changing it restarts the monitor.</em>
+        <label>Device name <em>Shown when you connect and at the start of every alert, e.g. "Smith coop" or "Barn". Up to 20 characters. Changing it restarts the monitor.</em>
           <input id="name" maxlength="20" spellcheck="false"></label>
       </fieldset>
       <fieldset><legend>Temperature alarms</legend>

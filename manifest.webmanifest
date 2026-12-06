@@ -1,7 +1,7 @@
 {
-  "name": "Coop Monitor",
-  "short_name": "Coop",
-  "description": "Live chicken coop temperature over the internet, plus Bluetooth setup.",
+  "name": "Farm Monitor",
+  "short_name": "Farm Monitor",
+  "description": "Live readings from your farm sensors over the internet, plus Bluetooth setup.",
   "id": "/coop-setup/",
   "start_url": "/coop-setup/",
   "scope": "/coop-setup/",
