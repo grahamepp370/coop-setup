@@ -268,7 +268,7 @@ function showStatus(s){
 
 // Bar runs from (low - 10) to (high + 10) so both limits are always visible.
 function placeBar(t){
-  // The monitor only shares its alarm limits once unlocked; until then the limit marks are hidden.
+  // Firmware 1.5+ shares the alarm limits before unlocking; older firmware only after, so hide the marks until known.
   const known=conf&&conf.low!=null&&conf.high!=null;
   const lo=known?conf.low:-10, hi=known?conf.high:32, a=lo-10, b=hi+10, pct=v=>Math.max(0,Math.min(100,(v-a)/(b-a)*100))+'%';
   $('lo').style.left=$('loL').style.left=pct(lo); $('hi').style.left=$('hiL').style.left=pct(hi);
@@ -280,7 +280,7 @@ function placeBar(t){
 async function readConfig(){
   const v=await q(()=>cfgC.readValue());
   conf=JSON.parse(dec.decode(v));
-  if(conf.locked){$('cfg').classList.add('locked');return;}
+  if(conf.locked){$('cfg').classList.add('locked'); placeBar(); return;} // firmware 1.5+ shares the limits while locked
   $('cfg').classList.remove('locked');
   for(const k of ['name','high','low','hyst','remind','mailwait','interval','tsfield','ssid','ntfy']) $(k).value=conf[k]??'';
   $('sub').textContent='Connected to '+conf.name;
