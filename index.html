@@ -528,7 +528,7 @@ function show(s,msg){
     $('lvMn').textContent=f1(mn.v)+us(); $('lvMnAt').textContent='24 h min, '+when(mn.t);
     $('lvAvg').textContent=f1(av)+us();
   }else{$('lvMx').textContent=$('lvMn').textContent=$('lvAvg').textContent='--';$('lvMxAt').textContent='24 h max';$('lvMnAt').textContent='24 h min';}
-  $('lvMsg').textContent=msg||('Checked '+tm(new Date())+'.');
+  $('lvMsg').textContent=msg||('Checked '+tm(new Date())+'. Refreshes every minute.');
   draw();
 }
 
