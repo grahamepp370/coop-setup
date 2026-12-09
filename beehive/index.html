@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hive Monitor</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#5a3500">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* Same build as the Farm Monitor app: plain, sturdy, readable on a phone at the bee yard.
+   COLOUR: honey and dark brown with black. Probe 1 is amber, probe 2 is blue (checked for
+   colour-blind separation in light and dark). Red stays reserved for warnings.
+   LAYOUT: one column on phones, two columns from 900px. System fonts so it works offline. */
+:root{color-scheme:light dark;--bg:#faf6ee;--card:#fff;--ink:#1b140a;--mute:#6b5f4d;--line:#e8dfcd;
+ --hdr:#5a3500;--acc:#9a5800;--honey:#f2b63c;--warn:#f2b63c;--red:#d23f3f;--ok:#2c8a4b;
+ --s1:#c26a00;--s2:#2f6fc4;--band:#f2b63c}
+@media(prefers-color-scheme:dark){:root{--bg:#0d0a05;--card:#17130c;--ink:#f1ead9;--mute:#a89a82;--line:#33291a;--acc:#f2b63c;--s1:#d47f12;--s2:#4f8fe0}}
+@supports (color:light-dark(#000,#fff)){
+:root{--bg:light-dark(#faf6ee,#0d0a05);--card:light-dark(#fff,#17130c);--ink:light-dark(#1b140a,#f1ead9);
+ --mute:light-dark(#6b5f4d,#a89a82);--line:light-dark(#e8dfcd,#33291a);--acc:light-dark(#9a5800,#f2b63c);
+ --s1:light-dark(#c26a00,#d47f12);--s2:light-dark(#2f6fc4,#4f8fe0)}
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{background:linear-gradient(135deg,var(--hdr),#8a5200 70%,var(--hdr));color:#fff;border-bottom:3px solid #000;padding:18px max(5vw,16px);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:clamp(24px,4vw,34px);line-height:1.05;letter-spacing:.01em}
+header p{margin:2px 0 0;opacity:.85;font-size:14px}
+main{max-width:1180px;margin:0 auto;padding:20px max(4vw,14px) 48px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+h2{font-size:19px;margin:0 0 12px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid var(--acc);background:transparent;color:var(--acc);cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#140d02)}
+@supports not (color:light-dark(#000,#fff)){button.main{color:#fff}}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--honey);outline-offset:2px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start}
+.big{display:flex;flex-wrap:wrap;gap:6px 28px}
+.temp{font-size:clamp(56px,13vw,104px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.temp small{font-size:.35em;font-weight:600;color:var(--mute)}
+.temp.two{font-size:clamp(48px,11vw,84px)}
+.key{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+.state{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:700;font-size:14px;background:var(--line)}
+.state.ok{background:var(--ok);color:#fff}.state.stale{background:var(--warn);color:#2a1d0c}.state.fault{background:#555;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{border-top:3px solid var(--line);padding-top:6px}
+.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat span{font-size:13px;color:var(--mute)}
+.msg{margin-top:12px;font-size:14px;color:var(--mute);min-height:1.5em}
+.note{font-size:14px;color:var(--mute);margin:0}
+form{display:grid;gap:16px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+label em{font-style:normal;font-weight:400;color:var(--mute);font-size:13px}
+input,select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.banner{background:var(--warn);color:#2a1d0c;border-radius:12px;padding:12px 16px;font-size:15px}
+.banner.red{background:var(--red);color:#fff}
+.hide{display:none!important}
+footer.copy{text-align:center;font-size:12px;color:var(--mute);padding:0 16px 24px}
+.tabs{position:sticky;top:0;z-index:5;display:flex;overflow-x:auto;scrollbar-width:none;white-space:nowrap;background:#120c02;padding:0 max(5vw,16px)}
+.tabs a{flex:0 0 auto;color:#fff;opacity:.8;text-decoration:none;font-weight:700;padding:12px 16px;border-bottom:4px solid transparent;min-height:44px}
+.tabs a[aria-current=page]{opacity:1;border-bottom-color:var(--honey)}
+.lbl{font-size:14px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.seg{display:flex;border:2px solid var(--acc);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:40px;padding:0 12px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--card)}
+#custom label{flex:1 1 130px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin-top:10px;color:var(--ink)}
+.chart{position:relative;height:clamp(240px,42vh,380px);margin-top:8px;touch-action:pan-y;user-select:none}
+.chart svg{display:block;width:100%;height:100%;overflow:visible}
+.chart .ax{font-size:12px;fill:var(--mute);font-variant-numeric:tabular-nums}
+.chart .gl{stroke:var(--line);stroke-width:1}
+.chart .band{fill:var(--band);opacity:.16}
+.chart .bandt{font-size:12px;fill:var(--mute)}
+.chart .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .ar{opacity:.08}
+.chart .end{font-size:12px;font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.chart .xh{stroke:var(--ink);stroke-width:1;opacity:.5}
+.chart .dot{stroke:var(--card);stroke-width:2}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 9px;border-radius:8px;white-space:nowrap;transform:translateX(-50%);z-index:2}
+.tip b{font-size:15px}
+.empty{display:grid;place-items:center;height:100%;color:var(--mute);text-align:center;padding:0 20px}
+details{margin-top:14px;font-size:14px}
+summary{cursor:pointer;font-weight:600;color:var(--mute);min-height:32px}
+details form{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:8px;align-items:end}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Hive Monitor</h1><p id="sub">Live from ThingSpeak</p></div>
+  <button id="install" class="hide" style="border-color:#fff;color:#fff">Install app</button>
+</header>
+<nav class="tabs" aria-label="Views">
+  <a href="#temp" data-v="temp">Temperature</a>
+  <a href="#weight" data-v="weight">Weight</a>
+  <a href="#battery" data-v="battery">Battery</a>
+</nav>
+
+<main>
+  <section class="card hero" aria-live="polite">
+    <div id="banners" style="display:grid;gap:10px"></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div class="lbl" id="heroLbl">Inside the hive</div>
+      <span class="state" id="age">loading</span>
+    </div>
+    <div class="big" id="big"></div>
+    <div class="grid" id="stats"></div>
+    <p class="note" id="heroNote"></p>
+    <div class="row" style="justify-content:space-between">
+      <span class="msg" id="msg" style="margin:0"></span>
+      <button id="refresh">Refresh</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">History</h2>
+      <div class="seg" role="group" aria-label="Time range" id="ranges">
+        <button data-r="24h">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button><button data-r="1y">1y</button><button data-r="custom">Dates</button>
+      </div>
+    </div>
+    <form id="custom" class="row hide" style="margin-top:12px;align-items:end" autocomplete="off">
+      <label>From<input id="cFrom" type="date"></label>
+      <label>To<input id="cTo" type="date"></label>
+      <button class="main">Show</button>
+    </form>
+    <div class="legend" id="legend"></div>
+    <div class="chart" id="chart"></div>
+    <div class="row" style="justify-content:space-between;margin-top:10px">
+      <span class="msg" id="csvMsg" style="margin:0"></span>
+      <button id="csv">Download CSV</button>
+    </div>
+    <details id="srcBox">
+      <summary>Settings and data source (ThingSpeak)</summary>
+      <form id="src" autocomplete="off">
+        <label>Channel ID<input id="srcCh" inputmode="numeric" spellcheck="false"></label>
+        <label>Read API Key <em>Read key only. Never the Write key.</em><input id="srcKey" spellcheck="false" autocapitalize="characters"></label>
+        <label>Probe 1 name<input id="p1" maxlength="24" placeholder="Probe 1"></label>
+        <label>Probe 2 name<input id="p2" maxlength="24" placeholder="Probe 2"></label>
+        <label>Weight in<select id="wu"><option value="kg">kg</option><option value="lb">lb</option></select></label>
+        <label>Temperature in<select id="tu"><option value="C">°C</option><option value="F">°F</option></select></label>
+        <button class="main">Save</button>
+      </form>
+    </details>
+  </section>
+</main>
+<footer class="copy">&copy; 2026 Graham Epp</footer>
+
+<script>
+{
+// ThingSpeak fields, as the hub posts them (see firmware/hive_hub/hive_hub.ino):
+// 1 probe 1 °C · 2 probe 2 °C · 3 weight kg · 4 battery V · 5 battery % · 6 signal dBm
+// status: n=<hive name>;fw=1.0;ti=<temp minutes>;wi=<weight minutes>[;lb=1][;nc=1]
+const DEF={ch:'',key:'',p1:'',p2:'',wu:'kg',tu:'C'};
+const $=id=>document.getElementById(id);
+let cfg={...DEF,...JSON.parse(localStorage.getItem('hiveCfg')||'{}')};
+let view='temp', range=localStorage.getItem('hiveRange')||'7d';
+let recent=[], hist=[], info={}, busy=false, gen=0, fetchedAt=0;
+
+// ---- units and formatting ----
+const tC=v=>cfg.tu==='F'?v*9/5+32:v, tU=()=>cfg.tu==='F'?'°F':'°C';
+const wK=v=>cfg.wu==='lb'?v*2.20462:v, wU=()=>' '+cfg.wu;
+const num=(v,d=1)=>v==null||isNaN(v)?'--':(v<0?'−':'')+Math.abs(v).toFixed(d);
+const sgn=(v,d=1)=>v==null||isNaN(v)?'--':(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(d);
+const tm=d=>d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const sameDay=(a,b)=>a.toDateString()===b.toDateString();
+const when=d=>sameDay(d,new Date())?tm(d):d.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+' '+tm(d);
+function ago(ms){const m=Math.round(ms/60000); if(m<1)return 'just now'; if(m<60)return m+' min ago';
+  const h=Math.round(m/60); if(h<48)return h+' h ago'; return Math.round(h/24)+' days ago';}
+const dstr=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const pName=i=>(i===1?cfg.p1:cfg.p2)||'Probe '+i;
+
+// What each tab shows: which fields, how to convert them, and the unit.
+const VIEWS={
+  temp:{lbl:'Inside the hive',series:()=>[{f:1,name:pName(1),c:'var(--s1)',cv:tC},{f:2,name:pName(2),c:'var(--s2)',cv:tC}],unit:()=>tU(),d:1,
+        band:()=>[tC(32),tC(36),'brood range']},
+  weight:{lbl:'Hive weight',series:()=>[{f:3,name:'Weight',c:'var(--s1)',cv:wK}],unit:()=>wU(),d:1},
+  battery:{lbl:'Node battery',series:()=>[{f:4,name:'Battery',c:'var(--s1)',cv:v=>v}],unit:()=>' V',d:2,
+        band:()=>[3.0,3.4,'low']}
+};
+
+// ---- ranges ----
+let cust=JSON.parse(localStorage.getItem('hiveCustom')||'null')||{from:dstr(new Date(Date.now()-13*864e5)),to:dstr(new Date())};
+const HRS={'24h':24,'7d':168,'30d':720,'1y':8760};
+function span(){
+  if(range!=='custom'){const x1=Date.now();return [x1-HRS[range]*3600000,x1];}
+  const a=new Date(cust.from+'T00:00:00'), b=new Date(cust.to+'T00:00:00'); b.setDate(b.getDate()+1);
+  return [+a, Math.min(+b, Date.now())];
+}
+// Readings are hourly, so a month fits in one request at full detail; longer ranges are averaged.
+const avgFor=ms=>{const d=ms/864e5; return d<=32?0:d<=300?60:240;};
+const utc=ms=>new Date(ms).toISOString().slice(0,19).replace('T',' ');
+
+// ---- data ----
+const base=()=>`https://api.thingspeak.com/channels/${encodeURIComponent(cfg.ch)}/feeds.json?api_key=${encodeURIComponent(cfg.key)}`;
+function rows(j){
+  return (j.feeds||[]).map(e=>{const r={t:new Date(e.created_at)};
+    for(let i=1;i<=6;i++){const v=parseFloat(e['field'+i]); r[i]=isNaN(v)?null:v;}
+    if(e.status) r.s=e.status; return r;});
+}
+async function get(q){
+  const r=await fetch(base()+'&'+q,{cache:'no-store'});
+  if(!r.ok) throw new Error(r.status===400||r.status===404?'key':'http '+r.status);
+  const j=await r.json(); if(j===-1||!j.channel) throw new Error('key');
+  return rows(j);
+}
+function parseStatus(list){
+  const out={};
+  for(const r of list) if(r.s) for(const kv of r.s.split(';')){const i=kv.indexOf('='); if(i>0) out[kv.slice(0,i)]=kv.slice(i+1);}
+  // flags only count if the newest status has them
+  const last=[...list].reverse().find(r=>r.s);
+  if(last){out.lb=/(^|;)lb=1/.test(last.s); out.nc=/(^|;)nc=1/.test(last.s);}
+  return out;
+}
+
+async function load(){
+  if(!cfg.ch||!cfg.key){$('srcBox').open=true; recent=hist=[]; render(); $('msg').textContent='Enter your hive\'s ThingSpeak channel ID and Read API Key in Settings below.'; return;}
+  const g=++gen; busy=true; $('refresh').disabled=true; if(!hist.length) draw();
+  try{
+    // The last 31 days at full detail feed the numbers at the top of every tab.
+    const rec=await get('days=31&results=8000&status=true');
+    const [a,b]=span(), av=avgFor(b-a);
+    let h;
+    if(range!=='custom'&&range!=='1y') h=rec.filter(r=>r.t>=a);
+    else h=await get('start='+encodeURIComponent(utc(a))+'&end='+encodeURIComponent(utc(b))+(av?'&average='+av:'')+'&results=8000');
+    if(g!==gen) return;
+    recent=rec; hist=h; info=parseStatus(rec); fetchedAt=Date.now();
+    try{localStorage.setItem('hiveLast',JSON.stringify({recent,info,at:fetchedAt}));}catch(_){}
+    render('');
+  }catch(e){
+    if(g!==gen) return;
+    const why=e.message==='key'?'ThingSpeak refused the channel ID or Read API Key. Check Settings below.'
+      :!navigator.onLine?'No internet.':'Could not reach ThingSpeak.';
+    const old=JSON.parse(localStorage.getItem('hiveLast')||'null');
+    if(old){recent=old.recent.map(r=>({...r,t:new Date(r.t)})); info=old.info; const [a]=span(); hist=range==='custom'||range==='1y'?[]:recent.filter(r=>r.t>=a);
+      render(why+' Showing what was saved '+ago(Date.now()-old.at)+'.');}
+    else{recent=hist=[]; render(why);}
+  }finally{if(g===gen){busy=false; $('refresh').disabled=false; draw();}}
+}
+
+// ---- hero: the numbers at the top ----
+const pts=(list,f,cv)=>list.filter(r=>r[f]!=null).map(r=>({t:r.t,v:cv(r[f])}));
+function lastOf(list,f){for(let i=list.length-1;i>=0;i--) if(list[i][f]!=null) return list[i]; return null;}
+// Value nearest to a moment, if one is within `tol` of it.
+function near(p,t,tol){let best=null,d=Infinity; for(const x of p){const k=Math.abs(x.t-t); if(k<d){d=k;best=x;}} return d<=tol?best:null;}
+function stat(v,label){return `<div class="stat"><b>${v}</b><span>${label}</span></div>`;}
+function banner(t,red){const d=document.createElement('div');d.className='banner'+(red?' red':'');d.textContent=t;$('banners').appendChild(d);}
+
+function render(msg){
+  const V=VIEWS[view], u=V.unit();
+  $('heroLbl').textContent=V.lbl;
+  $('sub').textContent=(info.n||'Hive')+' · Live from ThingSpeak';
+  $('banners').innerHTML='';
+  if(info.lb) banner('Battery low: the node has stopped weighing and reads less often. Charge or swap the 18650 soon.',true);
+  if(info.nc&&view==='weight') banner('The scale has not been calibrated yet, so no weights are sent. See docs/calibration.md.');
+  const big=$('big'), st=$('stats'), note=$('heroNote'), age=$('age');
+  big.innerHTML=''; st.innerHTML=''; note.textContent='';
+  const day=Date.now()-864e5;
+
+  // Freshness: late after 2.5 reading intervals.
+  const fields=view==='temp'?[1,2]:view==='weight'?[3]:[4];
+  const L=fields.map(f=>lastOf(recent,f)).filter(Boolean).sort((a,b)=>b.t-a.t)[0];
+  const every=(view==='weight'?+info.wi||240:+info.ti||60)*60000, late=Math.max(1800000,2.5*every), old=L?Date.now()-L.t:0;
+  if(!L){age.className='state fault';age.textContent=cfg.ch?'No readings yet':'Not set up';}
+  else{age.className='state '+(old<late?'ok':old<4*late?'stale':'fault'); age.textContent=(old<late?'Updated ':'No new reading · ')+ago(old);}
+
+  if(view==='temp'){
+    for(const s of V.series()){
+      const p=pts(recent,s.f,s.cv), l=p[p.length-1], d24=p.filter(x=>x.t>=day);
+      big.insertAdjacentHTML('beforeend',`<div><div class="lbl" style="color:var(--ink)"><span class="key" style="background:${s.c}"></span>${esc(s.name)}</div>
+        <div class="temp two">${l?num(l.v):'--'}<small> ${u}</small></div></div>`);
+      if(d24.length){const mx=d24.reduce((a,b)=>b.v>a.v?b:a), mn=d24.reduce((a,b)=>b.v<a.v?b:a);
+        st.insertAdjacentHTML('beforeend',stat(num(mx.v)+' / '+num(mn.v),esc(s.name)+': 24 h max / min'));}
+    }
+    if(L) st.insertAdjacentHTML('beforeend',stat(`<span style="font-size:18px">${when(L.t)}</span>`,'Last reading'));
+    note.textContent='A colony raising brood keeps it at about 34 to 35 °C. The shaded band on the chart is 32 to 36 °C.'.replace(/(\d+) to (\d+) °C/g,(m,a,b)=>num(tC(+a),0)+' to '+num(tC(+b),0)+' '+tU());
+  }
+  if(view==='weight'){
+    const p=pts(recent,3,wK), l=p[p.length-1], tol=6*3600000;
+    big.innerHTML=`<div class="temp">${l?num(l.v):'--'}<small>${u}</small></div>`;
+    if(l){
+      for(const [h,lab] of [[24,'Since yesterday'],[168,'7 days'],[720,'30 days']]){
+        const o=near(p,+l.t-h*3600000,h<100?tol:2*tol);
+        st.insertAdjacentHTML('beforeend',stat(o?sgn(l.v-o.v)+u:'--',lab));
+      }
+      st.insertAdjacentHTML('beforeend',stat(`<span style="font-size:18px">${when(l.t)}</span>`,'Last weighed'));
+      // A sudden drop between two weighings in the last week: inspection, harvest... or a swarm.
+      const kgDrop=1.5, wk=pts(recent,3,v=>v).filter(x=>x.t>=Date.now()-7*864e5);
+      let worst=null; for(let i=1;i<wk.length;i++){const d=wk[i].v-wk[i-1].v; if(wk[i].t-wk[i-1].t<=9*3600000&&d<=-kgDrop&&(!worst||d<worst.d)) worst={d,a:wk[i-1].t,b:wk[i].t};}
+      if(worst) banner('Weight fell '+num(wK(-worst.d))+u+' between '+when(worst.a)+' and '+when(worst.b)+'. An inspection or harvest? If not, it could be a swarm.');
+    }
+    note.textContent='Changes compare the latest weight with the weighing nearest that long ago.';
+  }
+  if(view==='battery'){
+    const v=lastOf(recent,4), pc=lastOf(recent,5), sig=lastOf(recent,6);
+    big.innerHTML=`<div class="temp">${v?num(v[4],2):'--'}<small> V</small></div>`;
+    st.insertAdjacentHTML('beforeend',stat(pc?Math.round(pc[5])+'%':'--','Charge (estimate)'));
+    st.insertAdjacentHTML('beforeend',stat(sig?num(sig[6],0)+' dBm':'--','Signal at the hub'));
+    st.insertAdjacentHTML('beforeend',stat(daysLeft(),'Until 3.4 V (trend)'));
+    st.insertAdjacentHTML('beforeend',stat(`<span style="font-size:18px">${info.ti?info.ti+' / '+info.wi+' min':'--'}</span>`,'Temperature / weight every'));
+    note.textContent=(info.fw?'Node firmware '+info.fw+'. ':'')+'Signal: better than −75 dBm is solid; below −90 dBm the node may need an external antenna. The charge estimate reads low in cold weather.';
+  }
+  $('msg').textContent=msg||(fetchedAt?'Checked '+tm(new Date(fetchedAt))+'. Refreshes every 5 minutes.':'');
+  draw();
+}
+// Straight-line trend of the battery voltage over the last 30 days.
+function daysLeft(){
+  const p=pts(recent,4,v=>v); if(p.length<48||p[p.length-1].t-p[0].t<7*864e5) return 'need a week';
+  const t0=+p[0].t, X=p.map(x=>(x.t-t0)/864e5), Y=p.map(x=>x.v), n=p.length;
+  const mx=X.reduce((a,b)=>a+b)/n, my=Y.reduce((a,b)=>a+b)/n;
+  let sxy=0,sxx=0; for(let i=0;i<n;i++){sxy+=(X[i]-mx)*(Y[i]-my); sxx+=(X[i]-mx)**2;}
+  const slope=sxy/sxx; if(!(slope<-0.0005)) return 'months+';
+  const d=(3.4-(my+slope*(X[n-1]-mx)))/slope; return d<=0?'now':d>365?'a year+':Math.round(d)+' days';
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---- chart: shared time axis, one or two lines, crosshair + tooltip ----
+const NS='http://www.w3.org/2000/svg';
+function el(n,a,p){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e;}
+function niceStep(span,n){const raw=span/n,p=10**Math.floor(Math.log10(raw)),m=raw/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p;}
+const isAvg=()=>range==='1y'||(range==='custom'&&avgFor(span()[1]-span()[0])>0);
+function draw(){
+  const box=$('chart'), V=VIEWS[view], u=V.unit();
+  const S=V.series().map(s=>({...s,p:pts(hist,s.f,s.cv)})).filter(s=>s.p.length);
+  $('legend').innerHTML=S.length>1?S.map(s=>`<span><span class="key" style="background:${s.c}"></span>${esc(s.name)}</span>`).join(''):'';
+  box.innerHTML='';
+  if(!S.length){box.innerHTML='<div class="empty">'+(busy?'Loading…':cfg.ch?'No readings in this time range.':'Set up the data source below.')+'</div>';return;}
+  const W=box.clientWidth,H=box.clientHeight,ml=44,mr=8,mt=36,mb=26,w=W-ml-mr,h=H-mt-mb;
+  if(w<50) return;
+  const [x0,x1]=span(), spanMs=x1-x0, all=S.flatMap(s=>s.p.map(p=>p.v));
+  let lo=Math.min(...all),hi=Math.max(...all);
+  const minSpan=view==='battery'?0.2:2;
+  if(hi-lo<minSpan){const c=(hi+lo)/2;lo=c-minSpan/2;hi=c+minSpan/2;}
+  const ys=niceStep(hi-lo,4); lo=Math.floor(lo/ys)*ys; hi=Math.ceil(hi/ys)*ys;
+  const X=t=>ml+(t-x0)/spanMs*w, Y=v=>mt+(hi-v)/(hi-lo)*h, dec=ys<0.1?2:ys<1?1:0;
+  const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':V.lbl+' history'},box);
+  // Reference band (brood range, low battery) only where it falls inside the data's scale.
+  if(V.band){const [b0,b1,bt]=V.band(), a=Math.max(lo,b0), b=Math.min(hi,b1);
+    if(b>a){el('rect',{class:'band',x:ml,width:w,y:Y(b),height:Y(a)-Y(b)},svg);
+      el('text',{class:'bandt',x:ml+6,y:Y(b)+14},svg).textContent=bt;}}
+  for(let v=lo;v<=hi+1e-9;v+=ys){
+    el('line',{class:'gl',x1:ml,x2:W-mr,y1:Y(v),y2:Y(v)},svg);
+    el('text',{class:'ax',x:ml-6,y:Y(v)+4,'text-anchor':'end'},svg).textContent=num(v,dec);
+  }
+  const hrs=[1,2,4,6,12,24,48,72,168,336,720,1440,2160].find(hh=>spanMs/(hh*3600000)<=6)||4320, d=new Date(x0);
+  if(hrs<24){d.setMinutes(0,0,0);d.setHours(Math.ceil(d.getHours()/hrs)*hrs);}else{d.setHours(24,0,0,0);}
+  for(;d<=x1;hrs<24?d.setHours(d.getHours()+hrs):d.setDate(d.getDate()+hrs/24)){
+    const x=X(+d); if(x<ml+12||x>W-mr-12) continue;
+    el('text',{class:'ax',x,y:H-6,'text-anchor':'middle'},svg).textContent=
+      hrs<24?d.toLocaleTimeString([], {hour:'numeric'}):d.toLocaleDateString([], hrs===24&&spanMs<=8*864e5?{weekday:'short'}:{month:'short',day:'numeric'});
+  }
+  // Break a line where the node was silent for much longer than usual.
+  const ends=[];
+  for(const s of S){
+    const g=s.p.slice(1).map((p,i)=>p.t-s.p[i].t).sort((a,b)=>a-b), brk=Math.max(3*(g[g.length>>1]||3600000),3*3600000);
+    let dl='',da='',seg=[];
+    const flush=()=>{if(!seg.length)return;dl+='M'+seg.join('L');
+      if(S.length===1) da+=`M${seg[0].split(',')[0]},${mt+h}L${seg.join('L')}L${seg[seg.length-1].split(',')[0]},${mt+h}Z`;seg=[];};
+    s.p.forEach((p,i)=>{if(i&&p.t-s.p[i-1].t>brk)flush();seg.push(X(+p.t).toFixed(1)+','+Y(p.v).toFixed(1));});
+    flush();
+    if(da) el('path',{class:'ar',d:da,fill:s.c},svg);
+    el('path',{class:'ln',d:dl,stroke:s.c},svg);
+    const l=s.p[s.p.length-1]; ends.push({y:Y(l.v),x:X(+l.t),name:s.name});
+  }
+  // Name the lines at their right-hand ends when they sit far enough apart to read.
+  if(ends.length>1&&Math.abs(ends[0].y-ends[1].y)>=16) for(const e of ends)
+    el('text',{class:'end',x:Math.min(e.x,W-mr)-4,y:e.y+(e===ends[0]?(e.y<ends[1].y?-8:16):(e.y<ends[0].y?-8:16)),'text-anchor':'end'},svg).textContent=e.name;
+  // crosshair
+  const xh=el('line',{class:'xh',y1:mt,y2:mt+h,visibility:'hidden'},svg);
+  const dots=S.map(s=>el('circle',{class:'dot',r:5,fill:s.c,visibility:'hidden'},svg));
+  const tip=document.createElement('div'); tip.className='tip hide'; box.appendChild(tip);
+  const pick=e=>{
+    const r=svg.getBoundingClientRect(), t=x0+(e.clientX-r.left-ml)/w*spanMs;
+    const hit=S.map(s=>{let a=0,b=s.p.length-1; while(b-a>1){const m=(a+b)>>1; s.p[m].t<t?a=m:b=m;}
+      return Math.abs(s.p[a].t-t)<Math.abs(s.p[b].t-t)?s.p[a]:s.p[b];});
+    const T=hit.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a).t, x=X(+T);
+    xh.setAttribute('x1',x);xh.setAttribute('x2',x);xh.setAttribute('visibility','visible');
+    let html='';
+    hit.forEach((p,i)=>{const same=Math.abs(p.t-T)<1800000;
+      dots[i].setAttribute('visibility',same?'visible':'hidden'); if(!same) return;
+      dots[i].setAttribute('cx',X(+p.t));dots[i].setAttribute('cy',Y(p.v));
+      html+=(S.length>1?esc(S[i].name)+' ':'')+'<b>'+num(p.v,V.d)+(u.startsWith(' ')?u:' '+u)+'</b> · ';});
+    tip.innerHTML=html+T.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+' '+tm(T)+(isAvg()?' (avg)':'');
+    tip.classList.remove('hide'); tip.style.left=Math.max(tip.offsetWidth/2,Math.min(W-tip.offsetWidth/2,x))+'px';
+  };
+  const hide=()=>{xh.setAttribute('visibility','hidden');dots.forEach(d=>d.setAttribute('visibility','hidden'));tip.classList.add('hide');};
+  svg.addEventListener('pointermove',pick); svg.addEventListener('pointerdown',pick); svg.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hide();});
+}
+
+// ---- tabs and controls ----
+function route(){
+  const v=location.hash.slice(1); view=VIEWS[v]?v:'temp';
+  for(const a of document.querySelectorAll('.tabs a')) a.dataset.v===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+  render($('msg').textContent);
+}
+addEventListener('hashchange',route);
+function markRange(){for(const b of $('ranges').children) b.setAttribute('aria-pressed',b.dataset.r===range); $('custom').classList.toggle('hide',range!=='custom');}
+$('ranges').onclick=e=>{const r=e.target.dataset?.r; if(!r||r===range)return; range=r; localStorage.setItem('hiveRange',r); markRange(); hist=[]; draw(); load();};
+$('cFrom').value=cust.from; $('cTo').value=cust.to; $('cTo').max=$('cFrom').max=dstr(new Date());
+$('custom').onsubmit=e=>{e.preventDefault();
+  let a=$('cFrom').value,b=$('cTo').value; if(!a||!b) return; if(a>b)[a,b]=[b,a];
+  cust={from:a,to:b}; $('cFrom').value=a; $('cTo').value=b; localStorage.setItem('hiveCustom',JSON.stringify(cust)); hist=[]; draw(); load();};
+
+// CSV of the shown range at full detail. ThingSpeak returns at most 8000 rows per request,
+// newest first, so long ranges are fetched in pieces walking back from the end.
+$('csv').onclick=async()=>{
+  const btn=$('csv'), msg=$('csvMsg'), [a,b]=span(); btn.disabled=true;
+  try{
+    if(!cfg.ch) throw new Error('key');
+    let end=b, out=[];
+    for(let i=0;i<40;i++){
+      msg.textContent='Getting readings… '+out.length;
+      const r=await get('start='+encodeURIComponent(utc(a))+'&end='+encodeURIComponent(utc(end))+'&results=8000');
+      out=r.concat(out);
+      if(r.length<8000) break;
+      end=+r[0].t-1000;
+    }
+    if(!out.length){msg.textContent='No readings in this range.';return;}
+    const q=v=>'"'+String(v).replace(/"/g,'""')+'"', pad=n=>String(n).padStart(2,'0');
+    const loc=d=>dstr(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+    const cell=v=>v==null?'':v;
+    const head=['Time',q(pName(1)+' (°C)'),q(pName(2)+' (°C)'),'Weight (kg)','Battery (V)','Battery (%)','Signal (dBm)'];
+    const csv=[head.join(',')].concat(out.map(r=>[loc(r.t),cell(r[1]),cell(r[2]),cell(r[3]),cell(r[4]),cell(r[5]),cell(r[6])].join(','))).join('\r\n');
+    const url=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));
+    const A=document.createElement('a'); A.href=url;
+    A.download=((info.n||'hive').replace(/[^\w-]+/g,'_'))+'_'+dstr(new Date(a))+'_to_'+dstr(new Date(b-1))+'.csv';
+    document.body.appendChild(A); A.click(); A.remove(); setTimeout(()=>URL.revokeObjectURL(url),5000);
+    msg.textContent='Downloaded '+out.length+' readings.';
+  }catch(e){msg.textContent=e.message==='key'?'ThingSpeak refused the channel or key.':'Could not download: '+(navigator.onLine?'ThingSpeak did not answer.':'no internet.');}
+  finally{btn.disabled=false;}
+};
+
+$('refresh').onclick=load;
+for(const k of ['p1','p2','wu','tu']) $(k).value=cfg[k];
+$('srcCh').value=cfg.ch; $('srcKey').value=cfg.key;
+$('src').onsubmit=e=>{
+  e.preventDefault();
+  const ch=$('srcCh').value.trim(), key=$('srcKey').value.trim(), changed=ch!==cfg.ch||key!==cfg.key;
+  cfg={ch,key,p1:$('p1').value.trim(),p2:$('p2').value.trim(),wu:$('wu').value,tu:$('tu').value};
+  localStorage.setItem('hiveCfg',JSON.stringify(cfg));
+  if(changed){localStorage.removeItem('hiveLast'); recent=hist=[]; info={}; load();} else render('Saved.');
+};
+let rz=0; addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(draw,150);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-fetchedAt>60000)load();});
+setInterval(()=>{if(!document.hidden)load();},300000);
+markRange();
+if(!location.hash) history.replaceState(null,'','#temp');
+route(); load();
+}
+</script>
+<script>
+// Installable app: offline copy + an "Install app" button. Checks for a new version each time
+// it's opened, and reloads itself once when one installs.
+if('serviceWorker' in navigator){
+  const had=!!navigator.serviceWorker.controller; let reloaded=false;
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden) reg.update().catch(()=>{});});
+  }).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded){reloaded=true; location.reload();}});
+}
+(()=>{let ask=null;const b=document.getElementById('install');
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;b.classList.remove('hide')});
+ b.onclick=async()=>{if(!ask)return;ask.prompt();await ask.userChoice;ask=null;b.classList.add('hide')};
+ addEventListener('appinstalled',()=>b.classList.add('hide'));})();
+</script>
+</body>
+</html>
