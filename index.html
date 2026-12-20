@@ -110,7 +110,7 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
 </head>
 <body>
 <header>
-  <div><h1>Farm Monitor</h1><p id="sub">Not connected</p><p id="subLive">Live from ThingSpeak</p></div>
+  <div><h1>Farm Monitor</h1><p id="sub">Not connected</p><p id="subLive"></p></div>
   <div class="row" style="gap:10px">
     <button id="install" class="hide" style="border-color:#fff;color:#fff">Install app</button>
     <button class="main" id="connect">Connect by Bluetooth</button>
@@ -515,7 +515,7 @@ async function load(){
 
 function show(s,msg){
   $('lvName').textContent=label(src.f).name; $('lvU').textContent=us();
-  $('subLive').textContent='Live: '+label(src.f).name;
+  $('subLive').textContent=label(src.f).name;
   const D=devs[src.f], al=$('lvAl'), lim=$('lvLim');
   if(D&&!isNaN(D.lo)&&!isNaN(D.hi)){
     lim.classList.remove('hide');
