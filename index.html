@@ -33,7 +33,7 @@ header p{margin:2px 0 0;opacity:.85;font-size:14px}
 main{max-width:1180px;margin:0 auto;padding:20px max(4vw,14px) 48px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
-h2{font-size:19px;margin:0 0 12px}
+h2{font-size:21px;font-weight:700;letter-spacing:-.01em;margin:0 0 12px}
 button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid var(--red2);background:transparent;color:var(--red2);cursor:pointer}
 button.main{background:var(--straw);border-color:var(--straw);color:light-dark(#fff,#06140c)}
 @supports not (color:light-dark(#000,#fff)){button.main{color:#fff}}
@@ -71,7 +71,6 @@ footer.copy{text-align:center;font-size:12px;color:var(--mute);padding:0 16px 24
 .tabs{position:sticky;top:0;z-index:5;display:flex;overflow-x:auto;scrollbar-width:none;white-space:nowrap;background:#0b0f0c;padding:0 max(5vw,16px)}
 .tabs a{flex:0 0 auto;color:#fff;opacity:.8;text-decoration:none;font-weight:700;padding:12px 16px;border-bottom:4px solid transparent;min-height:44px}
 .tabs a[aria-current=page]{opacity:1;border-bottom-color:#41d07f}
-.lbl{font-size:14px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
 .state.stale{background:var(--warn);color:#2a1d0c}
 .seg{display:flex;border:2px solid var(--red2);border-radius:10px;overflow:hidden}
 .seg button{border:0;border-radius:0;min-height:40px;padding:0 12px;white-space:nowrap}
@@ -82,7 +81,7 @@ footer.copy{text-align:center;font-size:12px;color:var(--mute);padding:0 16px 24
 .chart .ax{font-size:12px;fill:var(--mute);font-variant-numeric:tabular-nums}
 .chart .gl{stroke:var(--line);stroke-width:1}
 .chart .lim{stroke-width:1.5;stroke-dasharray:6 4}.chart .lim.h{stroke:var(--red)}.chart .lim.l{stroke:var(--cold)}
-.chart .limt{font-size:12px;font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}.chart .limt.h{fill:var(--red2)}.chart .limt.l{fill:var(--cold)}
+.chart .limt{font-size:12px;font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}.chart .limt.h{fill:var(--red)}.chart .limt.l{fill:var(--cold)}
 .chart .zero{stroke:var(--cold);stroke-width:1;stroke-dasharray:4 4}
 .chart .ln{fill:none;stroke:var(--red2);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .chart .ar{fill:var(--red2);opacity:.08}
@@ -90,6 +89,19 @@ footer.copy{text-align:center;font-size:12px;color:var(--mute);padding:0 16px 24
 .chart .dot{fill:var(--red2);stroke:var(--card);stroke-width:2}
 .tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 9px;border-radius:8px;white-space:nowrap;transform:translateX(-50%)}
 .tip b{font-size:15px}
+.tip{max-width:100%;box-sizing:border-box;z-index:2}
+.axu{font-weight:700}
+/* Small "● 20 min ago" text instead of a pill; the dot goes hollow when a reading is late. */
+.cardhead{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+.cardhead h2{margin:0;min-width:0;overflow-wrap:anywhere}
+.age{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--mute);white-space:nowrap;margin-top:4px}
+.age i{width:9px;height:9px;border-radius:50%;background:var(--red2);display:inline-block}
+.age.stale i{background:transparent;box-shadow:inset 0 0 0 2px var(--red2)}
+.age.fault i{background:transparent;box-shadow:inset 0 0 0 2px var(--mute)}
+button.ico{min-height:40px;width:36px;padding:0;border:0;display:inline-grid;place-items:center;border-radius:8px}
+button.ico:hover{background:var(--line)}
+.msg:empty{display:none}
+.checked{grid-column:1/-1;text-align:center;font-size:13px;color:var(--mute);margin:0}
 .empty{display:grid;place-items:center;height:100%;color:var(--mute);text-align:center;padding:0 20px}
 details{margin-top:14px;font-size:14px}
 summary{cursor:pointer;font-weight:600;color:var(--mute);min-height:32px}
@@ -111,10 +123,13 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
 
 <main id="liveView">
   <section class="card hero" aria-live="polite">
-    <div class="row" style="justify-content:space-between;align-items:flex-start">
-      <div><div class="lbl" id="lvName">Sensor</div>
-        <div class="temp" id="lvT">--<small id="lvU"> °C</small></div></div>
-      <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="state" id="lvAge">loading</span><span class="state hide" id="lvAl"></span></div>
+    <div class="cardhead">
+      <h2 id="lvName">Sensor</h2>
+      <span class="age" id="lvAge"><i></i>loading</span>
+    </div>
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div class="temp" id="lvT">--<small id="lvU"> °C</small></div>
+      <span class="state hide" id="lvAl"></span>
     </div>
     <div class="grid">
       <div class="stat"><b id="lvMx">--</b><span id="lvMxAt">24 h max</span></div>
@@ -124,14 +139,17 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
     </div>
     <div class="msg hide" id="lvLim" style="margin:0;color:var(--ink);font-weight:600"></div>
     <div class="row" style="justify-content:space-between">
-      <span class="msg" id="lvMsg" style="margin:0"></span>
-      <button id="lvRefresh">Refresh</button>
+      <span class="msg" id="lvMsg" style="margin:0;min-height:0"></span>
+      <button id="lvRefresh" style="margin-left:auto">Refresh</button>
     </div>
   </section>
 
   <section class="card">
-    <div class="row" style="justify-content:space-between">
-      <h2 style="margin:0">History</h2>
+    <div class="cardhead">
+      <h2>History</h2>
+      <button class="ico" id="csv" aria-label="Download CSV" title="Download CSV" style="margin:-6px -8px 0 0"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px">
       <div class="seg" role="group" aria-label="Time range" id="ranges">
         <button data-r="6h">6h</button><button data-r="24h">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button><button data-r="custom">Dates</button>
       </div>
@@ -142,10 +160,7 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
       <button class="main">Show</button>
     </form>
     <div class="chart" id="chart"></div>
-    <div class="row" style="justify-content:space-between;margin-top:10px">
-      <span class="msg" id="csvMsg" style="margin:0"></span>
-      <button id="csv">Download CSV</button>
-    </div>
+    <div class="msg" id="csvMsg"></div>
     <details>
       <summary>Data source (ThingSpeak)</summary>
       <form id="src" class="row" autocomplete="off">
@@ -155,6 +170,7 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
       </form>
     </details>
   </section>
+  <p class="checked" id="checked"></p>
 </main>
 
 <main id="setupView" class="hide">
@@ -512,13 +528,14 @@ function show(s,msg){
   const L=s.last, age=$('lvAge');
   $('lvT').firstChild.nodeValue=L?f1(L.v):'--';
   $('lvAt').textContent=L?when(L.t):'--';
-  if(!L){age.className='state fault';age.textContent='No readings yet';}
+  if(!L){age.className='age fault';age.innerHTML='<i></i>No readings yet';age.title='';}
   else{
     // "Stale" = no reading for 3 posting intervals (at least 5 min).
     const gaps=s.day.slice(1).map((p,i)=>p.t-s.day[i].t).sort((a,b)=>a-b);
     const step=gaps.length?gaps[gaps.length>>1]:60000, late=Math.max(300000,3*step), old=Date.now()-L.t;
-    age.className='state '+(old<late?'ok':old<6*late?'stale':'fault');
-    age.textContent=(old<late?'Updated ':'No new reading · ')+ago(old);
+    age.className='age '+(old<late?'ok':old<6*late?'stale':'fault');
+    age.innerHTML='<i></i>'+(old<late?'':'Late · ')+ago(old);
+    age.title=old<late?'Last reading':'No new reading for a while';
   }
   // Rolling last 24 hours, like the ThingSpeak viewer apps.
   const d24=s.day.filter(p=>p.t>=Date.now()-86400000);
@@ -528,7 +545,8 @@ function show(s,msg){
     $('lvMn').textContent=f1(mn.v)+us(); $('lvMnAt').textContent='24 h min, '+when(mn.t);
     $('lvAvg').textContent=f1(av)+us();
   }else{$('lvMx').textContent=$('lvMn').textContent=$('lvAvg').textContent='--';$('lvMxAt').textContent='24 h max';$('lvMnAt').textContent='24 h min';}
-  $('lvMsg').textContent=msg||('Checked '+tm(new Date())+'. Refreshes every minute.');
+  $('lvMsg').textContent=msg||'';
+  $('checked').textContent='Checked '+tm(new Date())+'. Refreshes every minute.';
   draw();
 }
 
@@ -553,6 +571,8 @@ function draw(){
     el('line',{class:'gl',x1:ml,x2:W-mr,y1:Y(v),y2:Y(v)},svg);
     el('text',{class:'ax',x:ml-6,y:Y(v)+4,'text-anchor':'end'},svg).textContent=f1(v).replace('.0','');
   }
+  // The unit, small, just above the top number of the y axis (in the margin, so the plot keeps its size).
+  if(unit()) el('text',{class:'ax axu',x:ml-6,y:mt-14,'text-anchor':'end'},svg).textContent=unit();
   if(lo<0&&hi>0&&unit().startsWith('°')&&!lims.some(l=>l[0]===0)) el('line',{class:'zero',x1:ml,x2:W-mr,y1:Y(0),y2:Y(0)},svg);
   for(const [v,c,t] of lims){el('line',{class:'lim '+c,x1:ml,x2:W-mr,y1:Y(v),y2:Y(v)},svg);
     el('text',{class:'limt '+c,x:W-mr,y:Y(v)+(c==='h'?-5:14),'text-anchor':'end'},svg).textContent=t+f1(v);}
@@ -582,7 +602,7 @@ function draw(){
     const p=Math.abs(series[a].t-t)<Math.abs(series[b].t-t)?series[a]:series[b], x=X(+p.t);
     xh.setAttribute('x1',x);xh.setAttribute('x2',x);xh.setAttribute('visibility','visible');
     dot.setAttribute('cx',x);dot.setAttribute('cy',Y(p.v));dot.setAttribute('visibility','visible');
-    tip.innerHTML='<b>'+f1(p.v)+us()+'</b> · '+p.t.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+' '+tm(p.t)+(isAvg()?' (avg)':'');
+    tip.innerHTML='<b>'+f1(p.v)+us()+'</b> · '+p.t.toLocaleDateString([], {month:'short',day:'numeric'})+', '+tm(p.t)+(isAvg()?' (avg)':'');
     tip.classList.remove('hide'); tip.style.left=Math.max(tip.offsetWidth/2,Math.min(W-tip.offsetWidth/2,x))+'px';
   };
   const hide=()=>{xh.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');tip.classList.add('hide');};
