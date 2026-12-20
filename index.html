@@ -138,10 +138,7 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
       <div class="stat"><b id="lvAt" style="font-size:18px">--</b><span>Last reading</span></div>
     </div>
     <div class="msg hide" id="lvLim" style="margin:0;color:var(--ink);font-weight:600"></div>
-    <div class="row" style="justify-content:space-between">
-      <span class="msg" id="lvMsg" style="margin:0;min-height:0"></span>
-      <button id="lvRefresh" style="margin-left:auto">Refresh</button>
-    </div>
+    <div class="msg" id="lvMsg" style="margin:0"></div>
   </section>
 
   <section class="card">
@@ -151,7 +148,7 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
     </div>
     <div class="row" style="justify-content:flex-end;margin-top:10px">
       <div class="seg" role="group" aria-label="Time range" id="ranges">
-        <button data-r="6h">6h</button><button data-r="24h">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button><button data-r="custom">Dates</button>
+        <button data-r="6h">6h</button><button data-r="24h">24h</button><button data-r="7d">7d</button><button data-r="custom">Dates</button>
       </div>
     </div>
     <form id="custom" class="row hide" style="margin-top:12px;align-items:end" autocomplete="off">
@@ -405,7 +402,8 @@ const DEF={ch:'3610102',key:'TLWWK70ANO073KA1',f:1};
 const $=id=>document.getElementById(id);
 const RANGES={'6h':'minutes=360','24h':'minutes=1440','7d':'days=7&average=10','30d':'days=30&average=60'};
 let src={...DEF,...JSON.parse(localStorage.getItem('coopSrc')||'{}')};
-let range=localStorage.getItem('coopRange')||'24h', series=[], timer=null, busy=false;
+let range=localStorage.getItem('coopRange')||'24h'; if(range==='30d') range='7d';
+let series=[], timer=null, busy=false;
 // Custom range: whole local days, From 00:00 to the end of To (or now, if To is today).
 const dstr=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 let cust=JSON.parse(localStorage.getItem('coopCustom')||'null')||{from:dstr(new Date(Date.now()-6*864e5)),to:dstr(new Date())};
@@ -492,7 +490,7 @@ function fillTabs(n){
   markTabs();
 }
 async function load(){
-  const g=++gen, f=src.f; busy=true; $('lvRefresh').disabled=true;
+  const g=++gen, f=src.f; busy=true;
   try{
     await getStatus().catch(()=>{});
     const day=await get(RANGES['24h']);
@@ -512,7 +510,7 @@ async function load(){
     if(old){old.day=old.day.map(p=>({t:new Date(p.t),v:p.v}));old.series=old.range===range+(range==='custom'?cust.from+cust.to:'')?old.series.map(p=>({t:new Date(p.t),v:p.v})):[];
       if(old.last) old.last.t=new Date(old.last.t); series=old.series; show(old,why+' Showing what was saved '+ago(Date.now()-old.at)+'.');}
     else {series=[]; $('lvMsg').textContent=why; draw();}
-  }finally{if(g!==gen)return; busy=false; $('lvRefresh').disabled=false; if(!series.length) draw();}
+  }finally{if(g!==gen)return; busy=false; if(!series.length) draw();}
 }
 
 function show(s,msg){
@@ -643,7 +641,6 @@ $('csv').onclick=async()=>{
   }catch(e){msg.textContent=e.message==='key'?'ThingSpeak refused the key.':'Could not download: '+(navigator.onLine?'ThingSpeak did not answer.':'no internet.');}
   finally{btn.disabled=false;}
 };
-$('lvRefresh').onclick=load;
 $('srcCh').value=src.ch; $('srcKey').value=src.key;
 
 $('src').onsubmit=e=>{
