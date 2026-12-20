@@ -96,7 +96,7 @@ footer.copy{text-align:center;font-size:12px;color:var(--mute);padding:0 16px 24
 .cardhead h2{margin:0;min-width:0;overflow-wrap:anywhere}
 .age{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--mute);white-space:nowrap;margin-top:4px}
 .age i{width:9px;height:9px;border-radius:50%;background:var(--red2);display:inline-block}
-.age.stale i{background:transparent;box-shadow:inset 0 0 0 2px var(--red2)}
+.age.stale i{background:transparent;box-shadow:inset 0 0 0 2px var(--mute)}
 .age.fault i{background:transparent;box-shadow:inset 0 0 0 2px var(--mute)}
 button.ico{min-height:40px;width:36px;padding:0;border:0;display:inline-grid;place-items:center;border-radius:8px}
 button.ico:hover{background:var(--line)}
@@ -104,14 +104,14 @@ button.ico:hover{background:var(--line)}
 /* Live view: one card with the reading, history chart and 24 h stats. */
 #liveView{max-width:880px}
 .card.one{grid-column:1/-1}
-.card.one .cardhead{align-items:center;flex-wrap:wrap;column-gap:12px;row-gap:0}
+.card.one .cardhead{align-items:center;flex-wrap:wrap;column-gap:8px;row-gap:0}
 .card.one .cardhead h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .card.one .hr{margin-left:auto}
 .histrow{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:14px}
 @media(max-width:380px){.histrow .seg button{padding:0 10px}}
 .hr{display:flex;align-items:center;gap:4px;flex:none;white-space:nowrap}
 .hr .age{margin-top:0}
-.hr button.ico{margin-right:-8px}
+.hr button.ico{margin-right:-8px;width:30px}
 .histlbl{font-size:14px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin-right:4px}
 .checked{grid-column:1/-1;text-align:center;font-size:13px;color:var(--mute);margin:0}
 .empty{display:grid;place-items:center;height:100%;color:var(--mute);text-align:center;padding:0 20px}
@@ -539,7 +539,7 @@ function show(s,msg){
     const gaps=s.day.slice(1).map((p,i)=>p.t-s.day[i].t).sort((a,b)=>a-b);
     const step=gaps.length?gaps[gaps.length>>1]:60000, late=Math.max(300000,3*step), old=Date.now()-L.t;
     age.className='age '+(old<late?'ok':old<6*late?'stale':'fault');
-    age.innerHTML='<i></i>'+(old<late?'':'Late · ')+ago(old);
+    age.innerHTML='<i></i>'+ago(old).replace(' days',' d');
     age.title=old<late?'Last reading':'No new reading for a while';
   }
   // Rolling last 24 hours, like the ThingSpeak viewer apps.
