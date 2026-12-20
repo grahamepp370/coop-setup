@@ -101,6 +101,16 @@ footer.copy{text-align:center;font-size:12px;color:var(--mute);padding:0 16px 24
 button.ico{min-height:40px;width:36px;padding:0;border:0;display:inline-grid;place-items:center;border-radius:8px}
 button.ico:hover{background:var(--line)}
 .msg:empty{display:none}
+/* Live view: one card with the reading, history chart and 24 h stats. */
+#liveView{max-width:880px}
+.card.one{grid-column:1/-1}
+.card.one .cardhead{align-items:center}
+.histrow{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:14px}
+@media(max-width:380px){.histrow .seg button{padding:0 10px}}
+.hr{display:flex;align-items:center;gap:4px;flex:none;white-space:nowrap}
+.hr .age{margin-top:0}
+.hr button.ico{margin-right:-8px}
+.histlbl{font-size:14px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin-right:4px}
 .checked{grid-column:1/-1;text-align:center;font-size:13px;color:var(--mute);margin:0}
 .empty{display:grid;place-items:center;height:100%;color:var(--mute);text-align:center;padding:0 20px}
 details{margin-top:14px;font-size:14px}
@@ -122,31 +132,18 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
 </nav>
 
 <main id="liveView">
-  <section class="card hero" aria-live="polite">
+  <section class="card one" aria-live="polite">
     <div class="cardhead">
       <h2 id="lvName">Sensor</h2>
-      <span class="age" id="lvAge"><i></i>loading</span>
+      <span class="hr"><span class="age" id="lvAge"><i></i>loading</span>
+        <button class="ico" id="csv" aria-label="Download CSV" title="Download CSV"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>
     </div>
-    <div class="row" style="justify-content:space-between;align-items:center">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:6px">
       <div class="temp" id="lvT">--<small id="lvU"> °C</small></div>
       <span class="state hide" id="lvAl"></span>
     </div>
-    <div class="grid">
-      <div class="stat"><b id="lvMx">--</b><span id="lvMxAt">24 h max</span></div>
-      <div class="stat"><b id="lvMn">--</b><span id="lvMnAt">24 h min</span></div>
-      <div class="stat"><b id="lvAvg">--</b><span>24 h average</span></div>
-      <div class="stat"><b id="lvAt" style="font-size:18px">--</b><span>Last reading</span></div>
-    </div>
-    <div class="msg hide" id="lvLim" style="margin:0;color:var(--ink);font-weight:600"></div>
-    <div class="msg" id="lvMsg" style="margin:0"></div>
-  </section>
-
-  <section class="card">
-    <div class="cardhead">
-      <h2>History</h2>
-      <button class="ico" id="csv" aria-label="Download CSV" title="Download CSV" style="margin:-6px -8px 0 0"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    </div>
-    <div class="row" style="justify-content:flex-end;margin-top:10px">
+    <div class="histrow">
+      <span class="histlbl">History</span>
       <div class="seg" role="group" aria-label="Time range" id="ranges">
         <button data-r="6h">6h</button><button data-r="24h">24h</button><button data-r="7d">7d</button><button data-r="custom">Dates</button>
       </div>
@@ -158,6 +155,14 @@ details form{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top
     </form>
     <div class="chart" id="chart"></div>
     <div class="msg" id="csvMsg"></div>
+    <div class="grid" style="margin-top:16px">
+      <div class="stat"><b id="lvMx">--</b><span id="lvMxAt">24 h max</span></div>
+      <div class="stat"><b id="lvMn">--</b><span id="lvMnAt">24 h min</span></div>
+      <div class="stat"><b id="lvAvg">--</b><span>24 h average</span></div>
+      <div class="stat"><b id="lvAt" style="font-size:18px">--</b><span>Last reading</span></div>
+    </div>
+    <div class="msg hide" id="lvLim" style="color:var(--ink);font-weight:600"></div>
+    <div class="msg" id="lvMsg"></div>
     <details>
       <summary>Data source (ThingSpeak)</summary>
       <form id="src" class="row" autocomplete="off">
